@@ -5,8 +5,8 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Cratis -->
-    <PackageVersion Include="Cratis.Screenplay" Version="6.38.1" />
-    <PackageVersion Include="Cratis.Screenplay.CanonicalCorpus" Version="6.38.1" />
+    <PackageVersion Include="Cratis.Screenplay" Version="7.1.0" />
+    <PackageVersion Include="Cratis.Screenplay.CanonicalCorpus" Version="7.1.0" />
     <!-- Microsoft -->
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
     <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="11.0.100" />
