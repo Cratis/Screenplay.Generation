@@ -1,3 +1,5 @@
+First, read the shared rules at `.cratis/ai/rules/general.md` from the repository root.
+
 # Screenplay.Generation — project context
 
 Framework-neutral source adapter SDK for generating verified Cratis Screenplay
