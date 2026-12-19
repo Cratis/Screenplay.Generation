@@ -20,11 +20,11 @@ Framework adapters remain owned by their source ecosystems:
 
 See [Build a .NET source adapter](Documentation/guides/build-source-adapter.md) for the canonical adapter contract, source-authority rules, fact and evidence patterns, composition flow, and verification checklist.
 
-## Public baseline and current main
+## Compatibility baseline and later releases
 
-`0.16.0` is the current public lockstep release and package-validation baseline. Granular type-use derivation is additive on `main`.
+`0.16.0` is the package-validation compatibility baseline: every package is checked for API compatibility against it when it is packed. It is not the latest release. Newer lockstep releases are listed on the [GitHub releases page](https://github.com/Cratis/Screenplay.Generation/releases) and on [NuGet](https://www.nuget.org/packages/Cratis.Screenplay.Generation). Capabilities marked "No" for the baseline were added after it, additively.
 
-| Capability | Released `0.16.0` | Current `main` |
+| Capability | In the `0.16.0` baseline | In later releases and `main` |
 | --- | ---: | ---: |
 | Adapter, context, neutral fact, evidence, and diagnostic contracts | Yes | Yes |
 | Stable source identity, fixed source snapshots, and strict placement | Yes | Yes |
@@ -392,7 +392,7 @@ Source/DotNET/Generation.Specs/bin/Debug/net11.0/Cratis.Screenplay.Generation.Sp
 
 `dotnet test Screenplay.Generation.slnx --configuration Debug --no-build` and IDE test explorers remain supported through the VSTest adapter; no Microsoft.Testing.Platform configuration is required. For Release, use `--configuration Release`.
 
-Package validation runs during pack against the latest released API baseline, `0.16.0`, for all four packages. Baseline strict mode remains disabled so intentional compatible additions are accepted while removals and signature changes still fail; only the intentional removal of the .NET 8 and .NET 9 package targets is suppressed in the compatibility suppression files. The sentinel version must be applied to both the Release build and the no-build pack so package and assembly versions agree. The consumer smoke keeps clean legacy binaries compiled against the `0.1.0` core and `0.5.0` Vogen ancestry and runs them unchanged with current packages. A separate clean current-source consumer compiles only against the candidate packages and verifies the current authored-source, shared symbol helpers, declared concept nomination, neutral-fact, resolver, Vogen, adapter-composition, and deterministic compiler-verified generation APIs.
+Package validation runs during pack against the compatibility baseline, `0.16.0`, for all four packages. The baseline is chosen on purpose and does not move with each release. Baseline strict mode remains disabled so intentional compatible additions are accepted while removals and signature changes still fail; only the intentional removal of the .NET 8 and .NET 9 package targets is suppressed in the compatibility suppression files. The sentinel version must be applied to both the Release build and the no-build pack so package and assembly versions agree. The consumer smoke keeps clean legacy binaries compiled against the `0.1.0` core and `0.5.0` Vogen ancestry and runs them unchanged with current packages. A separate clean current-source consumer compiles only against the candidate packages and verifies the current authored-source, shared symbol helpers, declared concept nomination, neutral-fact, resolver, Vogen, adapter-composition, and deterministic compiler-verified generation APIs.
 
 All builds require zero errors and zero warnings. Generated Screenplay output must compile and remain stable through print/compile/print.
 
