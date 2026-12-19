@@ -36,13 +36,13 @@ Only these four Generation packages release in lockstep. Ecosystem adapters and 
 
 Keep runtime packages for the framework you analyze out of the adapter whenever Roslyn metadata names can express the contract. This avoids loading one framework version into a host that analyzes another version.
 
-Reference one version across all directly referenced Screenplay Generation packages. Choose a package baseline using the support table below; current-main additions are not all part of the public release.
+Reference one version across all directly referenced Screenplay Generation packages. Choose a package baseline using the support table below.
 
 :::note
-`v0.16.0` is the current public release and package-validation baseline. Described adapters, atomic admission, deterministic runner snapshots, and final fact dispositions are included in that lockstep package set. Granular type-use derivation is additive on `main`.
+`v0.38.1` is the current public release. Described adapters, atomic admission, deterministic runner snapshots, final fact dispositions, granular type-use derivation, and the capabilities below are included in that lockstep package set.
 :::
 
-| Capability | Released `0.16.0` | Current `main` |
+| Capability | Released `0.16.0` | Released `0.38.1` |
 | --- | ---: | ---: |
 | Adapter, context, neutral fact, evidence, and diagnostic contracts | Yes | Yes |
 | Stable source identity, fixed source snapshots, and strict placement | Yes | Yes |
@@ -63,7 +63,7 @@ Reference one version across all directly referenced Screenplay Generation packa
 
 ## Declare method-dependent observations
 
-On current `main`, an adapter can attach a `MethodFactSupportFact` to a semantic candidate from the same contribution. Declare the `MethodFactSupport` capability. Supply the candidate's exact fact ID and subject, with one or more independent support alternatives. Each alternative identifies the exact executable, its optional backend occurrence, its explicit lexical enclosing executables, and any diagnostics conditional on that observation. Alternatives are OR; an executable and its supplied lexical parents are AND. Do not infer ancestry from names or source ranges.
+An adapter can attach a `MethodFactSupportFact` to a semantic candidate from the same contribution. Declare the `MethodFactSupport` capability. Supply the candidate's exact fact ID and subject, with one or more independent support alternatives. Each alternative identifies the exact executable, its optional backend occurrence, its explicit lexical enclosing executables, and any diagnostics conditional on that observation. Alternatives are OR; an executable and its supplied lexical parents are AND. Do not infer ancestry from names or source ranges.
 
 A frontend declaring `MethodExecutionClassification` may contribute `MethodExecutionClassificationFact` with exact evidence. `Ordinary` has no omission reason. `FailureOnly` carries the frontend's original located warning. Executable identity includes project, signature, overload and generic identity; null scope selects only the unscoped occurrence. Classification has no name-based or single-candidate fallback.
 
