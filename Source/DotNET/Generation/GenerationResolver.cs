@@ -21,14 +21,20 @@ public sealed class GenerationResolver
             .ToArray();
         var effective = EffectiveGenerationInputs.FromContributions(orderedContributions);
         var diagnostics = orderedContributions.SelectMany(_ => _.Diagnostics).Concat(effective.Diagnostics);
+        var bindingFacts = effective.BindingFacts.ToArray();
+        var validatorRules = bindingFacts.Any(fact => fact is ValidatorDeclarationFact or ValidatorApplicabilityFact or ValidationActivationFact or ValidatorApplicationFact)
+            ? GenerationFactDerivation.Derive(effective)
+            : new GenerationDerivationSnapshot();
+        diagnostics = diagnostics.Concat(validatorRules.Rules.Where(rule => rule.Rule == ValidatorApplicationDerivation.Rule).SelectMany(rule => rule.Diagnostics));
 
-        return ResolveFacts(effective.BindingFacts, diagnostics, effective.OmittedFacts);
+        return ResolveFacts(bindingFacts.Where(fact => fact is not ValidatorApplicationFact), diagnostics, effective.OmittedFacts, validatorRules.Facts);
     }
 
     internal ResolvedApplicationGraph ResolveFacts(
         IEnumerable<GenerationFact> contributedFacts,
         IEnumerable<GenerationDiagnostic> contributedDiagnostics,
-        IEnumerable<GenerationFact>? eligibilityOmittedFacts = null)
+        IEnumerable<GenerationFact>? eligibilityOmittedFacts = null,
+        IEnumerable<GenerationFactRecord>? derivedFacts = null)
     {
         var diagnostics = contributedDiagnostics.ToList();
         var discriminatorValidation = GenerationFactDiscriminatorValidator.Validate(contributedFacts);
@@ -75,6 +81,8 @@ public sealed class GenerationResolver
             specificationFacts,
             artifacts,
             placements,
+            relationships,
+            conceptRepresentations,
             diagnostics);
 
         return new()
@@ -86,6 +94,8 @@ public sealed class GenerationResolver
             ConceptRepresentations = conceptRepresentations,
             ConceptAttributes = conceptAttributes,
             ConceptValidationRules = conceptValidationRules,
+            ValidatorApplications = ValidatorApplicationResolver.Resolve(facts, derivedFacts ?? []),
+            ValidatorEntryPoints = [.. facts.OfType<EntryPointFact>().Select(fact => fact.Definition)],
             Placements = placements,
             PlacementNormalizations = normalization.Records,
             Relationships = relationships,

@@ -30,6 +30,7 @@ internal static class GenerationFactDiscriminators
         ConceptRepresentationFact or
         ConceptAttributeFact or
         ConceptValidationRuleFact => GenerationFactOtherFamilyDiscriminators.ConceptFamilySupported(fact),
+        ValidatorDeclarationFact or ValidatorApplicabilityFact or ValidationActivationFact => GenerationFactOtherFamilyDiscriminators.ValidatorFamilySupported(fact),
         SpecificationScenarioFact or
         SpecificationStepFact or
         SpecificationValueFact => GenerationFactOtherFamilyDiscriminators.SpecificationFamilySupported(fact),

@@ -42,6 +42,9 @@ static class GenerationFactCapabilityMap
         (typeof(DeclarationInputMemberTypeUseFact), GenerationFactCapability.DeclarationInputMemberTypeUse),
         (typeof(EntryPointInputTransferFact), GenerationFactCapability.EntryPointInputTransfer),
         (typeof(MethodDeclarationExecutionFact), GenerationFactCapability.MethodDeclarationExecution),
+        (typeof(ValidatorDeclarationFact), GenerationFactCapability.ValidatorDeclaration),
+        (typeof(ValidatorApplicabilityFact), GenerationFactCapability.ValidatorApplicability),
+        (typeof(ValidationActivationFact), GenerationFactCapability.ValidationActivation),
     ];
 
     /// <summary>

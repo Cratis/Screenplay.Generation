@@ -27,6 +27,18 @@ internal static class GenerationFactOtherFamilyDiscriminators
         _ => true
     };
 
+    public static bool ValidatorFamilySupported(GenerationFact fact) => fact switch
+    {
+        ValidatorDeclarationFact { Definition: { } definition } =>
+            Owns(fact, definition.Validator) && HasSource(fact) && IsKey(definition.Library) && IsKey(definition.Visibility) && RulesSupported(definition.Rules),
+        ValidatorApplicabilityFact { Definition: { } definition } =>
+            Owns(fact, definition.Validator) && definition.Target?.Subject?.Value is { Length: > 0 } &&
+            GenerationFactDiscriminators.Supported(definition.Target.Kind, ArtifactKind.Unknown),
+        ValidationActivationFact { Definition: { } definition } =>
+            Owns(fact, definition.EntryPoint) && HasSource(fact) && IsKey(definition.Library) && definition.Visibilities?.All(IsKey) == true,
+        _ => false
+    };
+
     public static bool SpecificationFamilySupported(GenerationFact fact) => fact switch
     {
         SpecificationScenarioFact scenario => GenerationFactDiscriminators.Supported(scenario.Definition.TargetArtifact.Kind, ArtifactKind.Unknown),
@@ -37,6 +49,18 @@ internal static class GenerationFactOtherFamilyDiscriminators
         SpecificationValueFact value => GenerationFactDiscriminators.Supported(value.Definition.Kind, SpecificationValueKind.Unknown),
         _ => true
     };
+
+    static bool RulesSupported(IReadOnlyList<ValidatorRuleDefinition>? rules) =>
+        rules?.All(rule => rule is not null && !string.IsNullOrWhiteSpace(rule.RuleIdentity) &&
+            GenerationFactDiscriminators.Supported(rule.Kind, ValidatorRuleKind.Unknown)) == true &&
+        rules.Select(rule => rule.RuleIdentity).Distinct(StringComparer.Ordinal).Count() == rules.Count;
+
+    static bool Owns(GenerationFact fact, SubjectId? owner) => owner?.Value is { Length: > 0 } && fact.Subject == owner;
+
+    static bool HasSource(GenerationFact fact) => fact.Evidence.Source is { Path.Length: > 0, StartLine: > 0, StartColumn: > 0 };
+
+    static bool IsKey(string? value) => value is { Length: > 0 } &&
+        value.All(character => character is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '.' or '-');
 
     static bool ObservationFamilySupported(GenerationFact fact) => fact switch
     {

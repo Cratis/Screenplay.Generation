@@ -157,6 +157,35 @@ public sealed record SpecificationStepDefinition
     /// Gets the exact typed values attached to the step in authored order.
     /// </summary>
     public IReadOnlyList<SpecificationValueKey> Values { get; init; } = [];
+
+    /// <summary>
+    /// Gets the event-source identity of the step occurrence, separate from its payload values, or null when the step carries none.
+    /// </summary>
+    /// <remarks>
+    /// The source is admitted only on a Given event, When command or Then event step with a Text, Number or Boolean scalar.
+    /// </remarks>
+    public SpecificationEventSource? EventSource { get; init; }
+}
+
+/// <summary>
+/// Describes the event-source identity of a specification step occurrence as a typed scalar, independent from payload values.
+/// </summary>
+public sealed record SpecificationEventSource
+{
+    /// <summary>
+    /// Gets the kind of the identity value.
+    /// </summary>
+    public required SpecificationValueKind Kind { get; init; }
+
+    /// <summary>
+    /// Gets the type of the identity when the adapter knows it.
+    /// </summary>
+    public TypeReferenceDefinition? Type { get; init; }
+
+    /// <summary>
+    /// Gets the invariant scalar text of the identity.
+    /// </summary>
+    public required string Scalar { get; init; }
 }
 
 /// <summary>

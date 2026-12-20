@@ -27,6 +27,7 @@ internal static partial class GenerationFactSemanticKey
         ConceptRepresentationFact representation => ConceptRepresentation(representation.Definition),
         ConceptAttributeFact attribute => ConceptAttribute(attribute.Definition),
         ConceptValidationRuleFact validation => ConceptValidationRule(validation.Definition),
+        ValidatorApplicationFact { Definition: { } definition } => ValidatorApplication(definition),
         _ => SpecificationKey(fact)
     };
 

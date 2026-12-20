@@ -7,7 +7,10 @@ public class when_admitting_a_valid_contribution : given.a_contribution
 {
     AdapterContributionAdmissionResult _result = null!;
 
-    void Because() => _result = Admit();
+    void Because() => _result = Admit(Descriptor() with
+    {
+        EmittedFactCapabilities = [.. AllCapabilities(), GenerationFactCapability.ValidatorDeclaration, GenerationFactCapability.ValidatorApplicability, GenerationFactCapability.ValidationActivation]
+    });
 
     [Fact] void should_admit_the_complete_contribution() => _result.IsAdmitted.ShouldBeTrue();
     [Fact] void should_not_report_admission_diagnostics() => _result.Diagnostics.ShouldBeEmpty();

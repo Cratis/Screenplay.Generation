@@ -133,7 +133,10 @@ public enum AdapterContributionAdmissionDiagnosticCode
     /// <summary>
     /// An artifact member declaration has a negative declaration order.
     /// </summary>
-    InvalidDeclarationOrder = 23
+    InvalidDeclarationOrder = 23,
+
+    /// <summary>An adapter attempted to emit a fact family derived only by Generation.</summary>
+    CentrallyDerivedFactFamily = 24
 }
 
 /// <summary>

@@ -311,6 +311,9 @@ public sealed record ResolvedApplicationGraph
     /// </summary>
     public IReadOnlyList<ResolvedConceptValidationRule> ConceptValidationRules { get; init; } = [];
 
+    /// <summary>Gets proved validator applications in canonical order.</summary>
+    public IReadOnlyList<ResolvedValidatorApplication> ValidatorApplications { get; init; } = [];
+
     /// <summary>
     /// Gets the resolved artifact placements in canonical order.
     /// </summary>
@@ -348,6 +351,8 @@ public sealed record ResolvedApplicationGraph
     /// Gets adapter and resolution diagnostics in canonical order.
     /// </summary>
     public IReadOnlyList<GenerationDiagnostic> Diagnostics { get; init; } = [];
+
+    internal IReadOnlyList<EntryPointDefinition> ValidatorEntryPoints { get; init; } = [];
 
     internal IReadOnlySet<ArtifactMemberKey> ConceptOnlyMembers { get; init; } = new HashSet<ArtifactMemberKey>();
 

@@ -329,9 +329,10 @@ public sealed class ScreenplayDefinitionGenerator(
     {
         var derivation = GenerationFactDerivation.Derive(effective, options.SourcePlacementResolver);
         var graph = resolver.ResolveFacts(
-            effective.Facts.Concat(derivation.Facts.Select(record => record.Fact)),
+            effective.Facts.Where(fact => fact is not ValidatorApplicationFact).Concat(derivation.Facts.Select(record => record.Fact)),
             diagnostics.Concat(derivation.Rules.SelectMany(rule => rule.Diagnostics)),
-            effective.OmittedFacts);
+            effective.OmittedFacts,
+            derivation.Facts);
         return PlacementNormalization.Complete(graph, derivation, effective.Facts);
     }
 

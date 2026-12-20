@@ -50,6 +50,9 @@ internal static partial class GenerationFactSemanticKey
     public static string ConceptValidationRule(ConceptValidationRuleDefinition definition) =>
         Structural.SemanticKey("concept-validation-rule", Structural.ConceptValidationRule(definition));
 
+    public static string ValidatorApplication(ValidatorApplicationDefinition definition) =>
+        Structural.SemanticKey("validator-application", Structural.ValidatorApplication(definition));
+
     public static string SpecificationScenario(SpecificationScenarioDefinition definition) =>
         Structural.SemanticKey("specification-scenario", Structural.SpecificationScenario(definition));
 
@@ -77,6 +80,8 @@ internal sealed class ScreenplayLoweringCoverageBuilder
     readonly Dictionary<string, List<GenerationDiagnostic>> _diagnostics = [with(StringComparer.Ordinal)];
     readonly HashSet<string> _lowered = [with(StringComparer.Ordinal)];
     readonly HashSet<string> _conflicted = [with(StringComparer.Ordinal)];
+
+    public bool HasOutcome(string key) => _lowered.Contains(key) || _diagnostics.ContainsKey(key);
 
     public void Lowered(string key) => _lowered.Add(key);
 
