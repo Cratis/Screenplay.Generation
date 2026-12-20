@@ -22,6 +22,6 @@ public class when_a_field_uses_an_artifact_type : given.a_field_type_closure
 
     [Fact] void should_report_an_artifact_used_as_field_type() => _result.Diagnostics
         .Select(_ => (_.Code, _.Severity, _.Outcome, _.Subject)).Single()
-        .ShouldEqual((DotNetFieldTypeDiagnosticCodes.ArtifactUsedAsFieldType, GenerationDiagnosticSeverity.Warning, GenerationDiagnosticOutcome.Unsupported, _owner));
+        .ShouldEqual((DotNetFieldTypeDiagnosticCodes.ArtifactUsedAsFieldType, GenerationDiagnosticSeverity.Warning, (GenerationDiagnosticOutcome?)GenerationDiagnosticOutcome.Unsupported, (SubjectId?)_owner));
     [Fact] void should_not_nominate_the_artifact_as_a_composite() => _result.Facts.ShouldBeEmpty();
 }

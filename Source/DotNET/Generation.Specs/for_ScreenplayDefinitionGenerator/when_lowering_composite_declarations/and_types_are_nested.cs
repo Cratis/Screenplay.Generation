@@ -18,8 +18,8 @@ public class and_types_are_nested : given.composite_declarations
     [Fact] void should_preserve_optionality() => _result.Source.ShouldContain("address Address?");
     [Fact] void should_preserve_the_collection_shape() => _result.Source.ShouldContain("phones Phone[]");
     [Fact] void should_reference_the_composite_from_the_event() => _result.Source.ShouldContain("contact Contact");
-    [Fact] void should_order_types_by_name() => _result.Application.Types.Select(_ => _.Name).ShouldEqual(["Address", "Contact", "Phone"]);
-    [Fact] void should_keep_the_type_file() => _result.Application.Types.Single(_ => _.Name == "Contact").File.Path.ShouldEqual("Incidents/Contact.cs");
+    [Fact] void should_order_types_by_name() => (_result.Application.Types ?? []).Select(_ => _.Name).ShouldEqual(["Address", "Contact", "Phone"]);
+    [Fact] void should_keep_the_type_file() => (_result.Application.Types?.Single(_ => _.Name == "Contact").File?.Path).ShouldEqual("Incidents/Contact.cs");
     [Theory]
     [InlineData("PLAY0165")]
     [InlineData(GenerationDiagnosticCodes.MissingConceptReference)]

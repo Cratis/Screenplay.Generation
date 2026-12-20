@@ -51,7 +51,8 @@ public sealed class ScreenplayLowerer
             .ToArray();
         var (concepts, conceptNames) = ConceptLowering.Lower(graph, definitions, sink);
         var (compositeNames, compositeSubjects) = CompositeTypeLowering.Plan(graph, definitions, conceptNames, sink);
-        var artifactsWithMissingConceptReferences = ReportMissingConceptReferences(graph, definitions, conceptNames, compositeSubjects, sink);
+        var knownTypeSubjects = conceptNames.Keys.Concat(compositeSubjects).ToHashSet(StringComparer.Ordinal);
+        var artifactsWithMissingConceptReferences = ReportMissingConceptReferences(graph, definitions, knownTypeSubjects, sink);
         var composites = definitions.Where(definition => definition.Key is { Kind: ArtifactKind.CompositeType, Scope: null } &&
             compositeNames.ContainsKey(definition.Key.Subject.Value) &&
             !artifactsWithMissingConceptReferences.Contains(Structural.ArtifactKey(definition.Key))).ToArray();
@@ -134,19 +135,18 @@ public sealed class ScreenplayLowerer
     static HashSet<string> ReportMissingConceptReferences(
         ResolvedApplicationGraph graph,
         IReadOnlyList<ArtifactDefinition> definitions,
-        IReadOnlyDictionary<string, string> conceptNames,
-        IReadOnlySet<string> compositeSubjects,
+        IReadOnlySet<string> knownTypeSubjects,
         LoweringSink sink)
     {
         var missing = definitions
             .SelectMany(definition => definition.Properties
-                .Where(property => MissingConcept(property, conceptNames, compositeSubjects) &&
+                .Where(property => MissingConcept(property, knownTypeSubjects) &&
                     !graph.ConceptOnlyMembers.Contains(new() { Artifact = definition.Key, Name = property.Name }))
                 .Select(property => new { Artifact = definition, property.Type }))
             .ToArray();
         var reported = definitions
             .SelectMany(definition => definition.Properties
-                .Where(property => MissingConcept(property, conceptNames, compositeSubjects) &&
+                .Where(property => MissingConcept(property, knownTypeSubjects) &&
                     graph.MissingConceptReportingMembers.Contains(new() { Artifact = definition.Key, Name = property.Name }))
                 .Select(property => new { Artifact = definition, property.Type }))
             .ToArray();
@@ -179,8 +179,8 @@ public sealed class ScreenplayLowerer
         return [.. missing.Select(_ => Structural.ArtifactKey(_.Artifact.Key))];
     }
 
-    static bool MissingConcept(PropertyDefinition property, IReadOnlyDictionary<string, string> names, IReadOnlySet<string> compositeSubjects) =>
-        property.Type.Subject is { } subject && !names.ContainsKey(subject.Value) && !compositeSubjects.Contains(subject.Value);
+    static bool MissingConcept(PropertyDefinition property, IReadOnlySet<string> knownTypeSubjects) =>
+        property.Type.Subject is { } subject && !knownTypeSubjects.Contains(subject.Value);
 
     static void ReportUnsupportedRelationships(ResolvedApplicationGraph graph, LoweringSink sink)
     {

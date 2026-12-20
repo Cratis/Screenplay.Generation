@@ -24,7 +24,7 @@ public class and_types_form_a_cycle : given.composite_declarations
     [InlineData("A")]
     [InlineData("B")]
     [InlineData("C")]
-    void should_not_declare_a_cyclic_type(string name) => _result.Application.Types.Any(_ => _.Name == name).ShouldBeFalse();
+    void should_not_declare_a_cyclic_type(string name) => (_result.Application.Types ?? []).Any(_ => _.Name == name).ShouldBeFalse();
     [Theory]
     [InlineData("A")]
     [InlineData("B")]
