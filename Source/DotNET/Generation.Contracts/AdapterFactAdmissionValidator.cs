@@ -25,13 +25,13 @@ static class AdapterFactAdmissionValidator
                 GranularFactAdmissionValidator.Validate(declaration, path, context);
                 break;
             case ArtifactMemberDeclarationFact member:
-                GranularFactAdmissionValidator.Validate(member, path, context);
+                ArtifactMemberFactAdmission.Validate(member, path, context);
                 break;
             case ArtifactMemberTypeUseFact typeUse:
-                GranularFactAdmissionValidator.Validate(typeUse, path, context);
+                ArtifactMemberFactAdmission.Validate(typeUse, path, context);
                 break;
             case TypeUseBindingFact binding:
-                GranularFactAdmissionValidator.Validate(binding, path, context);
+                ArtifactMemberFactAdmission.Validate(binding, path, context);
                 break;
             case ArtifactMemberRoleFact role:
                 GranularFactAdmissionValidator.Validate(role, path, context);
@@ -46,7 +46,7 @@ static class AdapterFactAdmissionValidator
     {
         if (fact is TypeUseTargetOmittedFact omission)
         {
-            GranularFactAdmissionValidator.Validate(omission, path, context);
+            ArtifactMemberFactAdmission.Validate(omission, path, context);
         }
         else if (fact is DeclarationInputMemberTargetOmittedFact declarationOmission)
         {
