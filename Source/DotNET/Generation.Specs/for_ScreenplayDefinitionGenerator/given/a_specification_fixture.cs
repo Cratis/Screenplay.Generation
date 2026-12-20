@@ -36,20 +36,53 @@ public class a_specification_fixture : a_lowering_fixture
     ];
 
     /// <summary>
-    /// Gets whether Screenplay's semantic binder accepts every 'for' event-source assertion of the source.
+    /// Gets the number of semantic errors Screenplay reports inside any specification block of the source.
     /// </summary>
     /// <param name="source">The Screenplay source.</param>
-    /// <returns>True when no semantic error is located on a 'for' line.</returns>
-    protected static bool Binds(string source)
+    /// <returns>The error count.</returns>
+    protected static int SpecificationErrors(string source)
     {
         var catalog = SemanticIdentityCatalog.Empty(ApplicationIdentity.Create("Banking"));
         var document = SemanticSourceDocument.Create(catalog.ResolveDocument("model"), "model", "Model.play", source);
         var result = new SemanticModelCompiler().Compile("Banking", SemanticDocumentSet.Create([document], catalog));
         var lines = source.Split('\n');
-        return !result.Diagnostics.Any(_ => _.Severity == DiagnosticSeverity.Error &&
-            _.Location.Line >= 1 && _.Location.Line <= lines.Length &&
-            lines[_.Location.Line - 1].TrimStart().StartsWith("for ", StringComparison.Ordinal));
+        var inside = new bool[lines.Length + 1];
+        var indent = -1;
+        for (var line = 1; line <= lines.Length; line++)
+        {
+            var text = lines[line - 1];
+            var depth = text.Length - text.TrimStart().Length;
+            if (indent >= 0 && text.Trim().Length > 0 && depth <= indent)
+            {
+                indent = -1;
+            }
+
+            if (indent < 0 && text.TrimStart().StartsWith("specification ", StringComparison.Ordinal))
+            {
+                indent = depth;
+            }
+
+            inside[line] = indent >= 0;
+        }
+
+        return result.Diagnostics.Count(_ => _.Severity == DiagnosticSeverity.Error && _.Location.Line >= 1 && _.Location.Line <= lines.Length && inside[_.Location.Line]);
     }
+
+    /// <summary>
+    /// Gets complete payload values for the identified command, so Screenplay reports no missing inputs.
+    /// </summary>
+    /// <param name="idKind">The kind of the identifier value.</param>
+    /// <param name="id">The identifier scalar.</param>
+    /// <returns>The values.</returns>
+    protected static ValueSpec[] CommandValues(SpecificationValueKind idKind, string id) =>
+    [
+        new("id", idKind, id),
+        new("name", SpecificationValueKind.Text, "Bob"),
+        new("count", SpecificationValueKind.Number, "1"),
+        new("flag", SpecificationValueKind.Boolean, "true")
+    ];
+
+    protected static ValueSpec[] EventValues() => [new("name", SpecificationValueKind.Text, "Bob")];
 
     static PropertyDefinition Field(string name, string type) => new() { Name = name, Type = new TypeReferenceDefinition { Name = type } };
 

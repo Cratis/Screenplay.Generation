@@ -18,7 +18,6 @@ internal static class SpecificationAdmission
         IReadOnlyList<ResolvedArtifact> artifacts,
         IReadOnlyList<ResolvedArtifactPlacement> placements,
         IReadOnlyList<ResolvedRelationship> relationships,
-        IReadOnlyList<ResolvedConceptRepresentation> concepts,
         ICollection<GenerationDiagnostic> diagnostics)
     {
         var resolvedArtifacts = artifacts.ToDictionary(artifact => Structural.ArtifactKey(artifact.Key), StringComparer.Ordinal);
@@ -31,7 +30,7 @@ internal static class SpecificationAdmission
                 .ToDictionary(placement => Structural.ArtifactKey(placement.Artifact), StringComparer.Ordinal),
             facts.Steps.ToDictionary(step => Structural.SpecificationStepKey(step.Key), StringComparer.Ordinal),
             new SpecificationValueAdmission(facts.Values),
-            new SpecificationEventSourceBinding(resolvedArtifacts, relationships, concepts),
+            new SpecificationEventSourceBinding(resolvedArtifacts, relationships),
             diagnostics);
         var admitted = new List<AdmittedSpecificationScenario>();
 

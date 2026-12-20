@@ -16,9 +16,9 @@ public class when_lowering_specification_event_sources : given.a_specification_f
                 "E01",
                 _command,
                 [
-                    new(SpecificationStepPhase.Given, SpecificationStepKind.Event, _event, Values: [new("name", SpecificationValueKind.Text, "Alice")], EventSource: Source(SpecificationValueKind.Text, "acct-1")),
-                    new(SpecificationStepPhase.When, SpecificationStepKind.Command, _command, Values: [new("name", SpecificationValueKind.Text, "Bob")], EventSource: Source(SpecificationValueKind.Text, "acct-2")),
-                    new(SpecificationStepPhase.Then, SpecificationStepKind.Event, _event, Values: [new("name", SpecificationValueKind.Text, "Bob")], EventSource: Source(SpecificationValueKind.Text, "acct-3"))
+                    new(SpecificationStepPhase.Given, SpecificationStepKind.Event, _event, Values: EventValues(), EventSource: Source(SpecificationValueKind.Text, "acct-1")),
+                    new(SpecificationStepPhase.When, SpecificationStepKind.Command, _command, Values: CommandValues(SpecificationValueKind.Text, "acct-2"), EventSource: Source(SpecificationValueKind.Text, "acct-2")),
+                    new(SpecificationStepPhase.Then, SpecificationStepKind.Event, _event, Values: EventValues(), EventSource: Source(SpecificationValueKind.Text, "acct-3"))
                 ])
         ];
 
@@ -26,10 +26,11 @@ public class when_lowering_specification_event_sources : given.a_specification_f
     }
 
     [Fact] void should_succeed() => _result.IsSuccess.ShouldBeTrue();
+    [Fact] void should_emit_the_scenario() => _result.Source.ShouldContain("specification ScenarioE01");
     [Fact] void should_lower_the_given_event_source() => _result.Source.ShouldContain("for \"acct-1\"");
     [Fact] void should_lower_the_when_command_source() => _result.Source.ShouldContain("for \"acct-2\"");
     [Fact] void should_lower_the_then_event_source() => _result.Source.ShouldContain("for \"acct-3\"");
-    [Fact] void should_bind_semantically() => Binds(_result.Source).ShouldBeTrue();
+    [Fact] void should_have_no_semantic_errors_in_the_scenario() => SpecificationErrors(_result.Source).ShouldEqual(0);
 
     static SpecificationEventSource Source(SpecificationValueKind kind, string scalar) => new() { Kind = kind, Scalar = scalar };
 }

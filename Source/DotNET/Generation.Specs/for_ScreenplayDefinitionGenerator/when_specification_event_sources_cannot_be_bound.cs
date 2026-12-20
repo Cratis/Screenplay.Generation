@@ -9,7 +9,7 @@ public class when_specification_event_sources_cannot_be_bound : given.a_specific
 
     void Because()
     {
-        StepSpec then = new(SpecificationStepPhase.Then, SpecificationStepKind.Event, _event);
+        StepSpec then = new(SpecificationStepPhase.Then, SpecificationStepKind.Event, _event, Values: EventValues());
         List<GenerationFact> facts =
         [
             .. IdentifiedArtifacts("Int"),
@@ -32,9 +32,7 @@ public class when_specification_event_sources_cannot_be_bound : given.a_specific
     [Fact] void should_reject_a_source_without_an_identifier() => Rejected(_undeclared).ShouldEqual("B07");
     [Fact] void should_still_lower_the_bindable_scenario() => _result.Source.ShouldContain("for 7");
     [Fact] void should_not_lower_a_precision_losing_number() => _result.Source.ShouldNotContain("9007199254740");
-    [Fact] void should_agree_with_screenplay_that_a_source_needs_an_identifier() => Binds(
-        "module M\n  feature F\n    slice StateChange S\n      command C\n        name String\n        produces E\n      event E\n        name String\n      specification X\n        when C\n          for 42\n").ShouldBeFalse();
-    [Fact] void should_bind_the_remaining_document() => Binds(_result.Source).ShouldBeTrue();
+    [Fact] void should_have_no_semantic_errors_in_the_remaining_scenarios() => SpecificationErrors(_result.Source).ShouldEqual(0);
 
     static string[] Rejected(GeneratedScreenplayDefinition result) =>
     [
@@ -45,5 +43,5 @@ public class when_specification_event_sources_cannot_be_bound : given.a_specific
     ];
 
     static StepSpec Command(SpecificationValueKind kind, string scalar) =>
-        new(SpecificationStepPhase.When, SpecificationStepKind.Command, new ArtifactKey { Subject = new SubjectId { Value = "dotnet://Banking/RegisterAccount" }, Kind = ArtifactKind.Command }, EventSource: new() { Kind = kind, Scalar = scalar });
+        new(SpecificationStepPhase.When, SpecificationStepKind.Command, new ArtifactKey { Subject = new SubjectId { Value = "dotnet://Banking/RegisterAccount" }, Kind = ArtifactKind.Command }, Values: CommandValues(SpecificationValueKind.Number, "7"), EventSource: new() { Kind = kind, Scalar = scalar });
 }

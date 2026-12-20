@@ -18,8 +18,7 @@ internal static class ArtifactLowering
             .Where(_ => _.Key.Discriminator == "imperative")
             .ToArray();
         var hasImperativeProduction = imperativeProductionRelationships.Length > 0;
-        var loweredProductionRelationships = productionRelationships
-            .Where(_ => !hasImperativeProduction && _.Key.Discriminator != "imperative")
+        var loweredProductionRelationships = EmittedProductions.Of(productionRelationships)
             .Select(_ => (Relationship: _, Name: context.ArtifactName(_.Key.Target, ArtifactKind.Event, _.Key.TargetScope)))
             .Where(_ => _.Name is not null)
             .ToArray();
