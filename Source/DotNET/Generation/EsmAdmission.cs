@@ -122,24 +122,28 @@ public static class EsmAdmission
         {
             EsmSurface.Reading or EsmSurface.ReverseRecovery => _legacyPairs.Contains((languageVersion, semanticVersion))
                 ? new(surface, EsmDisposition.Admitted, EsmAdmissionReason.None, [])
-                : NotAdmitted(surface, EsmDisposition.Refused, EsmAdmissionReason.UnsupportedVersion, $"{context} is not admitted by Generation."),
-            EsmSurface.ReferenceExecution or EsmSurface.Rendering => NotAdmitted(
-                surface, EsmDisposition.Inapplicable, EsmAdmissionReason.InapplicableSurface, $"{context} is inapplicable because Generation has no implementation of this surface."),
-            _ => NotAdmitted(surface, EsmDisposition.Refused, EsmAdmissionReason.UnknownSurface, $"{context} is refused because the surface is unknown.")
+                : new(surface, EsmDisposition.Refused, EsmAdmissionReason.UnsupportedVersion,
+                    [NotAdmitted($"{context} is not admitted by Generation.", AdmissionIssue(languageVersion, semanticVersion))]),
+            EsmSurface.ReferenceExecution or EsmSurface.Rendering => new(surface, EsmDisposition.Inapplicable, EsmAdmissionReason.InapplicableSurface,
+                [NotAdmitted($"{context} is inapplicable because Generation has no implementation of this surface.")]),
+            _ => new(surface, EsmDisposition.Refused, EsmAdmissionReason.UnknownSurface,
+                [NotAdmitted($"{context} is refused because the surface is unknown.")])
         };
     }
 
-    static EsmAdmissionDecision NotAdmitted(EsmSurface surface, EsmDisposition disposition, EsmAdmissionReason reason, string message) => new(
-        surface,
-        disposition,
-        reason,
-        [
-            new GenerationDiagnostic
-            {
-                Code = GenerationDiagnosticCodes.EsmProcessingNotAdmitted,
-                Severity = GenerationDiagnosticSeverity.Error,
-                Outcome = GenerationDiagnosticOutcome.Unsupported,
-                Message = $"{message} See https://github.com/Cratis/Screenplay.Generation/issues/71."
-            }
-        ]);
+    static int AdmissionIssue(LanguageVersion languageVersion, SemanticVersion semanticVersion) => (languageVersion, semanticVersion) switch
+    {
+        ({ Major: 8, Minor: 0 }, { Major: 8, Minor: 0 }) => 72,
+        ({ Major: 9, Minor: 0 }, { Major: 9, Minor: 0 }) => 74,
+        ({ Major: 10, Minor: 0 }, { Major: 10, Minor: 0 }) => 75,
+        _ => 71
+    };
+
+    static GenerationDiagnostic NotAdmitted(string message, int issue = 71) => new()
+    {
+        Code = GenerationDiagnosticCodes.EsmProcessingNotAdmitted,
+        Severity = GenerationDiagnosticSeverity.Error,
+        Outcome = GenerationDiagnosticOutcome.Unsupported,
+        Message = $"{message} See https://github.com/Cratis/Screenplay.Generation/issues/{issue}."
+    };
 }
