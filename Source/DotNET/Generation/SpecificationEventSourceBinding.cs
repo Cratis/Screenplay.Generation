@@ -11,9 +11,11 @@ namespace Cratis.Screenplay.Generation;
 /// </summary>
 /// <param name="artifacts">The resolved artifacts keyed by their structural key.</param>
 /// <param name="relationships">The resolved relationships.</param>
+/// <param name="emittedConcepts">The representations of the concepts lowering emits, keyed by concept subject.</param>
 internal sealed partial class SpecificationEventSourceBinding(
     IReadOnlyDictionary<string, ResolvedArtifact> artifacts,
-    IReadOnlyList<ResolvedRelationship> relationships)
+    IReadOnlyList<ResolvedRelationship> relationships,
+    IReadOnlyDictionary<string, ConceptRepresentationDefinition> emittedConcepts)
 {
     /// <summary>
     /// Gets the Screenplay literal value of a validated event source.
@@ -99,13 +101,22 @@ internal sealed partial class SpecificationEventSourceBinding(
         _ => null
     };
 
-    static bool Accepts(TypeReferenceDefinition type, SpecificationEventSource source) =>
+    bool Accepts(TypeReferenceDefinition type, SpecificationEventSource source) =>
         Primitive(type) is { } primitive && Accepts(primitive, source);
 
-    // Concepts and other named types are refused: whether one is emitted (and so printed by concept name) is decided
-    // later, during lowering, and a bare name that is not emitted would not resolve in Screenplay.
-    static GenerationPrimitiveKind? Primitive(TypeReferenceDefinition type) =>
-        type.Subject is null && type.Scope is null ? PrimitiveByName(type.Name) : null;
+    // A bare primitive name binds as that primitive. A concept reference binds through the concept's underlying primitive,
+    // but only when lowering emits the concept and prints the reference by its name (the same decision ConceptLowering
+    // makes), so Screenplay resolves it. Enumeration concepts, concepts lowering omits, scoped references and other named
+    // types (including bare names without a subject, which may or may not resolve to an emitted declaration) are refused.
+    GenerationPrimitiveKind? Primitive(TypeReferenceDefinition type) => type switch
+    {
+        { Scope: not null } => null,
+        { Subject: null } => PrimitiveByName(type.Name),
+        { TargetArtifactKind: null or ArtifactKind.Concept, Subject: { } subject } when
+            emittedConcepts.TryGetValue(subject.Value, out var representation) &&
+            representation is { Kind: ConceptRepresentationKind.Primitive, Primitive: { } primitive } => primitive,
+        _ => null
+    };
 
     TypeReferenceDefinition?[] CommandTypes(ArtifactKey command) =>
         IdentifierType(command.Subject, command.Scope) is { Known: true, Type: { } type } ? [type] : [];

@@ -26,8 +26,14 @@ public class a_specification_fixture : a_lowering_fixture
     /// Banking artifacts whose command identifies its event source with an identifier of the given type and produces the event.
     /// </summary>
     protected GenerationFact[] IdentifiedArtifacts(string identifierType = "String") =>
+        IdentifiedArtifacts(new TypeReferenceDefinition { Name = identifierType });
+
+    /// <summary>
+    /// Banking artifacts whose command identifies its event source with an identifier of the given type reference and produces the event.
+    /// </summary>
+    protected GenerationFact[] IdentifiedArtifacts(TypeReferenceDefinition identifierType) =>
     [
-        .. Artifact(ArtifactKind.Command, "RegisterAccount", "Register", GenerationSliceKind.StateChange, 1, properties: [new() { Name = "id", Type = new TypeReferenceDefinition { Name = identifierType }, IsIdentifier = true }, Field("name", "String"), Field("count", "Int"), Field("flag", "Bool")]),
+        .. Artifact(ArtifactKind.Command, "RegisterAccount", "Register", GenerationSliceKind.StateChange, 1, properties: [new() { Name = "id", Type = identifierType, IsIdentifier = true }, Field("name", "String"), Field("count", "Int"), Field("flag", "Bool")]),
         .. Artifact(ArtifactKind.Event, "AccountRegistered", "Register", GenerationSliceKind.StateChange, 2, properties: [Field("name", "String")]),
         .. Artifact(ArtifactKind.ReadModel, "AccountView", "View", GenerationSliceKind.StateView, 3, properties: [Field("name", "String")]),
         .. Artifact(ArtifactKind.Query, "GetAccount", "View", GenerationSliceKind.StateView, 4),

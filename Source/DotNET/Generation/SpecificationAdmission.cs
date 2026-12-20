@@ -18,9 +18,13 @@ internal static class SpecificationAdmission
         IReadOnlyList<ResolvedArtifact> artifacts,
         IReadOnlyList<ResolvedArtifactPlacement> placements,
         IReadOnlyList<ResolvedRelationship> relationships,
+        IReadOnlyList<ResolvedConceptRepresentation> conceptRepresentations,
         ICollection<GenerationDiagnostic> diagnostics)
     {
         var resolvedArtifacts = artifacts.ToDictionary(artifact => Structural.ArtifactKey(artifact.Key), StringComparer.Ordinal);
+        var emittedConcepts = ConceptLowering.Emitted(
+            [.. artifacts.Where(artifact => !artifact.IsConflicted).Select(artifact => artifact.Variants.Single().Definition)],
+            conceptRepresentations);
         var index = new AdmissionIndex(
             resolvedArtifacts
                 .Where(artifact => !artifact.Value.IsConflicted)
@@ -30,7 +34,7 @@ internal static class SpecificationAdmission
                 .ToDictionary(placement => Structural.ArtifactKey(placement.Artifact), StringComparer.Ordinal),
             facts.Steps.ToDictionary(step => Structural.SpecificationStepKey(step.Key), StringComparer.Ordinal),
             new SpecificationValueAdmission(facts.Values, diagnostics),
-            new SpecificationEventSourceBinding(resolvedArtifacts, relationships),
+            new SpecificationEventSourceBinding(resolvedArtifacts, relationships, emittedConcepts),
             diagnostics);
         var admitted = new List<AdmittedSpecificationScenario>();
 

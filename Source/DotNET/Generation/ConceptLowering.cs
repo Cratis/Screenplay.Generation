@@ -27,14 +27,11 @@ internal static class ConceptLowering
         IReadOnlyList<ArtifactDefinition> definitions,
         LoweringSink sink)
     {
-        var conceptDefinitions = definitions.Where(_ => _.Key.Kind == ArtifactKind.Concept).ToArray();
+        var conceptDefinitions = ConceptDefinitions(definitions);
         var conflictingNames = ReportNameConflicts(conceptDefinitions, sink);
         var concepts = new List<ConceptSyntax>();
         Dictionary<string, string> names = [with(StringComparer.Ordinal)];
-        foreach (var definition in conceptDefinitions
-                     .Where(_ => !conflictingNames.Contains(_.Name))
-                     .OrderBy(_ => _.Name, StringComparer.Ordinal)
-                     .ThenBy(_ => _.Key.Subject.Value, StringComparer.Ordinal))
+        foreach (var definition in Candidates(conceptDefinitions, conflictingNames))
         {
             if (TryLower(graph, definition, sink) is { } concept)
             {
@@ -46,13 +43,66 @@ internal static class ConceptLowering
         return ([.. concepts], names);
     }
 
+    /// <summary>
+    /// Gets the representations of the concepts that <see cref="Lower"/> emits, keyed by concept subject.
+    /// </summary>
+    /// <param name="definitions">The non-conflicted artifact definitions of the resolved graph.</param>
+    /// <param name="representations">The resolved concept representations.</param>
+    /// <returns>The representation of every emitted concept.</returns>
+    /// <remarks>
+    /// This makes the same emission decision as <see cref="Lower"/>, without diagnostics or coverage, so callers that run
+    /// before lowering can rely on a concept being printed by name.
+    /// </remarks>
+    public static IReadOnlyDictionary<string, ConceptRepresentationDefinition> Emitted(
+        IReadOnlyList<ArtifactDefinition> definitions,
+        IReadOnlyList<ResolvedConceptRepresentation> representations)
+    {
+        var conceptDefinitions = ConceptDefinitions(definitions);
+        var conflictingNames = ConflictingNames(conceptDefinitions).Select(_ => _.Key).ToHashSet(StringComparer.Ordinal);
+        Dictionary<string, ConceptRepresentationDefinition> emitted = [with(StringComparer.Ordinal)];
+        foreach (var definition in Candidates(conceptDefinitions, conflictingNames))
+        {
+            if (Decide(representations, definition) is { Variant: { } variant, Check.Problem: null })
+            {
+                emitted[definition.Key.Subject.Value] = variant.Definition;
+            }
+        }
+
+        return emitted;
+    }
+
+    static ArtifactDefinition[] ConceptDefinitions(IReadOnlyList<ArtifactDefinition> definitions) =>
+        [.. definitions.Where(_ => _.Key.Kind == ArtifactKind.Concept)];
+
+    static IEnumerable<ArtifactDefinition> Candidates(IReadOnlyList<ArtifactDefinition> conceptDefinitions, HashSet<string> conflictingNames) =>
+        conceptDefinitions
+            .Where(_ => !conflictingNames.Contains(_.Name))
+            .OrderBy(_ => _.Name, StringComparer.Ordinal)
+            .ThenBy(_ => _.Key.Subject.Value, StringComparer.Ordinal);
+
+    static IGrouping<string, ArtifactDefinition>[] ConflictingNames(IReadOnlyList<ArtifactDefinition> conceptDefinitions) =>
+        [
+            .. conceptDefinitions
+                .GroupBy(_ => _.Name, StringComparer.Ordinal)
+                .Where(_ => _.Select(definition => definition.Key.Subject.Value).Distinct(StringComparer.Ordinal).Count() > 1)
+                .OrderBy(_ => _.Key, StringComparer.Ordinal)
+        ];
+
+    static ConceptDecision Decide(IReadOnlyList<ResolvedConceptRepresentation> representations, ArtifactDefinition definition)
+    {
+        var resolved = representations.FirstOrDefault(_ => _.Concept == definition.Key.Subject);
+        if (resolved?.IsConflicted != false)
+        {
+            return new(resolved, null, null);
+        }
+
+        var variant = resolved.Variants.Single();
+        return new(resolved, variant, Check(definition, variant.Definition, variant.Evidence));
+    }
+
     static HashSet<string> ReportNameConflicts(IReadOnlyList<ArtifactDefinition> conceptDefinitions, LoweringSink sink)
     {
-        var conflicts = conceptDefinitions
-            .GroupBy(_ => _.Name, StringComparer.Ordinal)
-            .Where(_ => _.Select(definition => definition.Key.Subject.Value).Distinct(StringComparer.Ordinal).Count() > 1)
-            .OrderBy(_ => _.Key, StringComparer.Ordinal)
-            .ToArray();
+        var conflicts = ConflictingNames(conceptDefinitions);
         foreach (var conflict in conflicts)
         {
             var definitions = conflict.ToArray();
@@ -76,8 +126,8 @@ internal static class ConceptLowering
 
     static ConceptSyntax? TryLower(ResolvedApplicationGraph graph, ArtifactDefinition definition, LoweringSink sink)
     {
-        var resolved = graph.ConceptRepresentations.FirstOrDefault(_ => _.Concept == definition.Key.Subject);
-        if (resolved is null)
+        var decision = Decide(graph.ConceptRepresentations, definition);
+        if (decision.Resolved is null)
         {
             sink.Omit(
                 Attach(
@@ -91,14 +141,12 @@ internal static class ConceptLowering
             return null;
         }
 
-        if (resolved.IsConflicted)
+        if (decision is not { Variant: { } variant, Check: { } check })
         {
             return null;
         }
 
-        var variant = resolved.Variants.Single();
         var representation = variant.Definition;
-        var check = Check(definition, representation, variant.Evidence);
         if (check.Problem is { } problem)
         {
             sink.Omit(
@@ -352,4 +400,9 @@ internal static class ConceptLowering
          numbers.Distinct().Count() == numbers.Count);
 
     sealed record ConceptCheck(string? Type, IReadOnlyList<string> Values, GenerationDiagnostic? Problem);
+
+    sealed record ConceptDecision(
+        ResolvedConceptRepresentation? Resolved,
+        ResolvedConceptRepresentationVariant? Variant,
+        ConceptCheck? Check);
 }
