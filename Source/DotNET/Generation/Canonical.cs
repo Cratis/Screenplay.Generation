@@ -94,13 +94,16 @@ static class Canonical
 
     public static string SpecificationStep(SpecificationStepDefinition definition) =>
         Structural(
+        [
             SpecificationStepKey(definition.Key),
             Invariant((int)definition.Phase),
             Invariant((int)definition.Kind),
             definition.Artifact is null ? null : ArtifactKey(definition.Artifact),
             definition.ErrorCode,
             definition.ErrorMessage,
-            Structural([.. definition.Values.Select(SpecificationValueKey)]));
+            Structural([.. definition.Values.Select(SpecificationValueKey)]),
+            .. definition.EventSource is null ? (string[])[] : [SpecificationEventSource(definition.EventSource)]
+        ]);
 
     public static string SpecificationValue(SpecificationValueDefinition definition) =>
         Structural(
@@ -151,6 +154,12 @@ static class Canonical
             identity?.Path);
         return diagnostic.Lineage is null ? key : Structural(key, global::Cratis.Screenplay.Generation.Structural.DiagnosticLineage(diagnostic.Lineage));
     }
+
+    static string SpecificationEventSource(SpecificationEventSource source) =>
+        Structural(
+            Invariant((int)source.Kind),
+            TypeReference(source.Type),
+            source.Scalar);
 
     static string? TypeReference(TypeReferenceDefinition? type)
     {

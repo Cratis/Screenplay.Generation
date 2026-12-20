@@ -598,7 +598,15 @@ static class AdapterRunCanonicalizer
         Artifact = definition.Artifact is null ? null : ArtifactKey(definition.Artifact),
         ErrorCode = definition.ErrorCode,
         ErrorMessage = definition.ErrorMessage,
-        Values = [.. definition.Values.Select(SpecificationValueKey)]
+        Values = [.. definition.Values.Select(SpecificationValueKey)],
+        EventSource = definition.EventSource is null ? null : SpecificationEventSource(definition.EventSource)
+    };
+
+    static SpecificationEventSource SpecificationEventSource(SpecificationEventSource source) => new()
+    {
+        Kind = source.Kind,
+        Type = source.Type is null ? null : TypeReference(source.Type),
+        Scalar = source.Scalar
     };
 
     static SpecificationValueDefinition SpecificationValue(SpecificationValueDefinition definition) => new()

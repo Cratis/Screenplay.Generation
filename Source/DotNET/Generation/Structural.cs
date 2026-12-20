@@ -142,13 +142,16 @@ static class Structural
 
     public static string SpecificationStep(SpecificationStepDefinition definition) =>
         Node(
+        [
             SpecificationStepKey(definition.Key),
             Integer((int)definition.Phase),
             Integer((int)definition.Kind),
             definition.Artifact is null ? null : ArtifactKey(definition.Artifact),
             definition.ErrorCode,
             definition.ErrorMessage,
-            Sequence(definition.Values, SpecificationValueKey));
+            Sequence(definition.Values, SpecificationValueKey),
+            .. definition.EventSource is null ? (string[])[] : [SpecificationEventSource(definition.EventSource)]
+        ]);
 
     public static string SpecificationValue(SpecificationValueDefinition definition) =>
         Node(
@@ -395,6 +398,12 @@ static class Structural
 
     static string Property(PropertyDefinition property) =>
         Node(property.Name, TypeReference(property.Type), Boolean(property.IsIdentifier));
+
+    static string SpecificationEventSource(SpecificationEventSource source) =>
+        Node(
+            Integer((int)source.Kind),
+            source.Type is null ? null : TypeReference(source.Type),
+            source.Scalar);
 
     static string TypeReference(TypeReferenceDefinition type)
     {

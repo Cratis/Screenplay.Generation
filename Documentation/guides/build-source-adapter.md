@@ -467,6 +467,10 @@ Keep compatibility aggregate properties unbound with `DotNetTypeShapes.Propertie
 
 Pass a `roleFor` callback to `DotNetTypeUseFacts.Emit(...)` only when source-framework semantics establish `ArtifactMemberRoleKind.Identifier` or `EventSourceIdentifier`. Never infer either role from a property name or primitive type. `EventSourceIdentifier` lowers through the existing identifier syntax; the distinct ordinary `Identifier` role remains provenance until Screenplay has separate syntax for it. A framework that already knows the exact target inside one adapter may continue setting `TypeReferenceDefinition.Subject` directly with `PropertiesOf(type, context)` or `TypeReferenceFor(type, context)`.
 
+### Preserve a specification event source
+
+Set `SpecificationStepDefinition.EventSource` when a scenario step occurs on a known event-source identity, instead of adding it as a payload value. The step lowers to Screenplay's `for <value>` on a Given event, When command, or Then event. Use a `Text`, `Number`, or `Boolean` kind with its invariant scalar; keep the evidence on the step fact. Any other phase, step kind, value kind, or a missing scalar reports `GEN0100` (`UnsupportedSpecificationEventSource`) and omits the scenario. The property is optional: steps without it keep their existing identity, and the same step with a different source conflicts (`GEN0034`).
+
 ### Derive facts from one fixed admitted snapshot
 
 `GenerationFactDerivation.Derive(...)` runs the closed built-in rule set once over `AdapterRunSnapshot.Facts`. Every rule sees the same deeply frozen base array. A rule never consumes another rule's output, inspects adapter registrations or instances, or reopens source-language state.

@@ -365,4 +365,7 @@ public static class GenerationDiagnosticCodes
 
     /// <summary>Composite type declarations reference each other in a cycle that Screenplay generation does not lower.</summary>
     public const string CyclicCompositeType = "GEN0099";
+
+    /// <summary>A specification step carries an event source on a phase or step kind that cannot carry one, or with a kind or scalar Screenplay cannot represent.</summary>
+    public const string UnsupportedSpecificationEventSource = "GEN0100";
 }

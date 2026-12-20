@@ -88,7 +88,8 @@ public class a_specification_fixture : a_lowering_fixture
                     Artifact = step.Artifact,
                     ErrorCode = step.ErrorCode,
                     ErrorMessage = step.ErrorMessage,
-                    Values = valueKeys
+                    Values = valueKeys,
+                    EventSource = step.EventSource
                 }
             }
         };
@@ -149,7 +150,8 @@ public class a_specification_fixture : a_lowering_fixture
         ArtifactKey? Artifact,
         string? ErrorCode = null,
         string? ErrorMessage = null,
-        ValueSpec[]? Values = null);
+        ValueSpec[]? Values = null,
+        SpecificationEventSource? EventSource = null);
 
     protected sealed record ValueSpec(
         string Name,

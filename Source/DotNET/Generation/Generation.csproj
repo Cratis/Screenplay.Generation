@@ -8,6 +8,10 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <InternalsVisibleTo Include="Cratis.Screenplay.Generation.Specs" />
+    </ItemGroup>
+
+    <ItemGroup>
         <PackageReference Include="Cratis.Screenplay" />
         <ProjectReference Include="../Generation.Contracts/Generation.Contracts.csproj" />
     </ItemGroup>

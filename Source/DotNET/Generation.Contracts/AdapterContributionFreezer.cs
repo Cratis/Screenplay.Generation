@@ -682,9 +682,22 @@ static class AdapterContributionFreezer
                 : FreezeArtifactKey(definition.Artifact, $"{path}.Artifact", context),
             ErrorCode = definition.ErrorCode,
             ErrorMessage = definition.ErrorMessage,
-            Values = FreezeValueKeys(definition.Values, $"{path}.Values", context)
+            Values = FreezeValueKeys(definition.Values, $"{path}.Values", context),
+            EventSource = definition.EventSource is null
+                ? null
+                : FreezeEventSource(definition.EventSource, $"{path}.EventSource", context)
         };
     }
+
+    static SpecificationEventSource FreezeEventSource(
+        SpecificationEventSource source,
+        string path,
+        AdapterContributionAdmissionContext context) => new()
+    {
+        Kind = source.Kind,
+        Type = source.Type is null ? null : FreezeType(source.Type, $"{path}.Type", context),
+        Scalar = source.Scalar
+    };
 
     static SpecificationValueDefinition FreezeValue(
         SpecificationValueDefinition? definition,

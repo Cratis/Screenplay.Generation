@@ -1,6 +1,8 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Globalization;
+
 namespace Cratis.Screenplay.Generation;
 
 internal static class SpecificationAdmission
@@ -27,7 +29,8 @@ internal static class SpecificationAdmission
                 .Where(placement => !placement.IsConflicted)
                 .ToDictionary(placement => Structural.ArtifactKey(placement.Artifact), StringComparer.Ordinal),
             facts.Steps.ToDictionary(step => Structural.SpecificationStepKey(step.Key), StringComparer.Ordinal),
-            new SpecificationValueAdmission(facts.Values));
+            new SpecificationValueAdmission(facts.Values),
+            diagnostics);
         var admitted = new List<AdmittedSpecificationScenario>();
 
         foreach (var scenario in facts.Scenarios)
@@ -100,6 +103,12 @@ internal static class SpecificationAdmission
 
         var variant = step.Variants.Single();
         var definition = variant.Definition;
+        if (!ValidEventSource(definition))
+        {
+            index.Diagnostics.Add(UnsupportedEventSource(definition, variant.Evidence));
+            return null;
+        }
+
         if (!ValidStepShape(definition, index.Artifacts) ||
             definition.Values.Select(Structural.SpecificationValueKey).Distinct(StringComparer.Ordinal).Count() != definition.Values.Count)
         {
@@ -124,6 +133,21 @@ internal static class SpecificationAdmission
             Values = admittedValues
         };
     }
+
+    static bool ValidEventSource(SpecificationStepDefinition step) =>
+        step.EventSource is null ||
+        (step.EventSource.Scalar is not null &&
+        step.EventSource.Kind switch
+        {
+            SpecificationValueKind.Text => true,
+            SpecificationValueKind.Number => decimal.TryParse(step.EventSource.Scalar, NumberStyles.Number, CultureInfo.InvariantCulture, out _),
+            SpecificationValueKind.Boolean => string.Equals(step.EventSource.Scalar, "true", StringComparison.Ordinal) || string.Equals(step.EventSource.Scalar, "false", StringComparison.Ordinal),
+            _ => false
+        } &&
+        (step.Phase, step.Kind) is
+            (SpecificationStepPhase.Given, SpecificationStepKind.Event) or
+            (SpecificationStepPhase.When, SpecificationStepKind.Command) or
+            (SpecificationStepPhase.Then, SpecificationStepKind.Event));
 
     static bool ValidStepKeys(SpecificationScenarioDefinition definition) =>
         definition.Steps.Count > 0 &&
@@ -165,6 +189,16 @@ internal static class SpecificationAdmission
             .Select(item => item.Source)
             .FirstOrDefault();
 
+    static GenerationDiagnostic UnsupportedEventSource(SpecificationStepDefinition step, IEnumerable<Evidence> evidence) => new()
+    {
+        Code = GenerationDiagnosticCodes.UnsupportedSpecificationEventSource,
+        Severity = GenerationDiagnosticSeverity.Error,
+        Outcome = GenerationDiagnosticOutcome.Unsupported,
+        Message = $"Specification step '{step.Key.Index}' of scenario '{step.Key.Scenario.Scenario.Value}' carries an event source that Screenplay cannot represent exactly; the scenario was not admitted",
+        Source = FirstSource(evidence),
+        Subject = step.Key.Scenario.Scenario
+    };
+
     static GenerationDiagnostic Incomplete(ResolvedSpecificationScenario scenario) => new()
     {
         Code = GenerationDiagnosticCodes.IncompleteSpecificationScenario,
@@ -179,5 +213,6 @@ internal static class SpecificationAdmission
         Dictionary<string, ResolvedArtifact> Artifacts,
         Dictionary<string, ResolvedArtifactPlacement> Placements,
         Dictionary<string, ResolvedSpecificationStep> Steps,
-        SpecificationValueAdmission Values);
+        SpecificationValueAdmission Values,
+        ICollection<GenerationDiagnostic> Diagnostics);
 }
