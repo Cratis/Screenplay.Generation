@@ -24,21 +24,33 @@ static class AdapterFactAdmissionValidator
             case ArtifactDeclarationFact declaration:
                 GranularFactAdmissionValidator.Validate(declaration, path, context);
                 break;
-            case ArtifactMemberDeclarationFact member:
-                ArtifactMemberFactAdmission.Validate(member, path, context);
-                break;
-            case ArtifactMemberTypeUseFact typeUse:
-                ArtifactMemberFactAdmission.Validate(typeUse, path, context);
-                break;
-            case TypeUseBindingFact binding:
-                ArtifactMemberFactAdmission.Validate(binding, path, context);
-                break;
-            case ArtifactMemberRoleFact role:
-                GranularFactAdmissionValidator.Validate(role, path, context);
-                break;
             default:
-                ValidateTypeUseOmission(fact, path, context);
+                ValidateMemberFamily(fact, path, context);
                 break;
+        }
+    }
+
+    static void ValidateMemberFamily(GenerationFact fact, string path, AdapterContributionAdmissionContext context)
+    {
+        if (fact is ArtifactMemberDeclarationFact member)
+        {
+            ArtifactMemberFactAdmission.Validate(member, path, context);
+        }
+        else if (fact is ArtifactMemberTypeUseFact typeUse)
+        {
+            ArtifactMemberFactAdmission.Validate(typeUse, path, context);
+        }
+        else if (fact is TypeUseBindingFact binding)
+        {
+            ArtifactMemberFactAdmission.Validate(binding, path, context);
+        }
+        else if (fact is ArtifactMemberRoleFact role)
+        {
+            GranularFactAdmissionValidator.Validate(role, path, context);
+        }
+        else
+        {
+            ValidateTypeUseOmission(fact, path, context);
         }
     }
 
@@ -66,7 +78,7 @@ static class AdapterFactAdmissionValidator
         }
         else
         {
-            ValidateDomainFamily(fact, path, context);
+            DomainFactAdmissionValidator.Validate(fact, path, context);
         }
     }
 
@@ -81,57 +93,5 @@ static class AdapterFactAdmissionValidator
         }
 
         DiagnosticIntentAdmissionValidator.ValidateShape(fact, path, context);
-    }
-
-    static void ValidateDomainFamily(GenerationFact fact, string path, AdapterContributionAdmissionContext context)
-    {
-        switch (fact)
-        {
-            case DeclarationInputMemberDeclarationFact or DeclarationInputMemberTypeUseFact or EntryPointInputTransferFact or MethodDeclarationExecutionFact:
-                DeclarationInputMemberAdmissionValidator.Validate(fact, path, context);
-                break;
-            case BackendScopeFact scope:
-                BackendScopeFactAdmissionValidator.Validate(scope, path, context);
-                break;
-            case ArtifactUsageDeclarationFact or MethodArtifactUsageFact or EntryPointFact:
-                ArtifactUsageAdmissionValidator.Validate(fact, path, context);
-                break;
-            case RelationshipFact relationship:
-                BackendScopeFactAdmissionValidator.ValidateKey(relationship.Definition.Key.SourceScope, $"{path}.Definition.Key.SourceScope", (fact.Id, fact.Subject), context);
-                BackendScopeFactAdmissionValidator.ValidateKey(relationship.Definition.Key.TargetScope, $"{path}.Definition.Key.TargetScope", (fact.Id, fact.Subject), context);
-                RelationshipFactAdmissionValidator.Validate(relationship, path, context);
-                break;
-            case ConceptRepresentationFact representation:
-                ConceptFactAdmissionValidator.Validate(representation, path, context);
-                break;
-            case ConceptAttributeFact attribute:
-                ConceptFactAdmissionValidator.Validate(attribute, path, context);
-                break;
-            case ConceptValidationRuleFact validation:
-                ConceptFactAdmissionValidator.Validate(validation, path, context);
-                break;
-            default:
-                ValidateSpecificationFamily(fact, path, context);
-                break;
-        }
-    }
-
-    static void ValidateSpecificationFamily(GenerationFact fact, string path, AdapterContributionAdmissionContext context)
-    {
-        switch (fact)
-        {
-            case SpecificationScenarioFact scenario:
-                SpecificationFactAdmissionValidator.Validate(scenario, path, context);
-                break;
-            case SpecificationStepFact step:
-                SpecificationFactAdmissionValidator.Validate(step, path, context);
-                break;
-            case SpecificationValueFact value:
-                SpecificationFactAdmissionValidator.Validate(value, path, context);
-                break;
-            case ArtifactMemberRoleSelectionFact selection:
-                ArtifactMemberRoleSelectionAdmission.ValidateShape(selection, path, context);
-                break;
-        }
     }
 }
