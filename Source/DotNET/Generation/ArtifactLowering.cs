@@ -144,6 +144,18 @@ internal static class ArtifactLowering
         return new(definition.Name, readModel, rules, Generated, definition.Description);
     }
 
+    internal static PropertySyntax BuildProperty(PropertyDefinition property, LoweringContext context) => new(
+        property.Name,
+        BuildType(property.Type, context),
+        Generated,
+        property.IsIdentifier);
+
+    internal static TypeRefSyntax BuildType(TypeReferenceDefinition type, LoweringContext context) => new(
+        context.TypeName(type),
+        type.IsCollection,
+        type.IsOptional,
+        Generated);
+
     static void Omit(LoweringContext context, ArtifactDefinition definition, string message) =>
         context.Sink.Omit(
             Warning(GenerationDiagnosticCodes.IncompleteArtifact, GenerationDiagnosticOutcome.Unknown, message) with
@@ -159,16 +171,4 @@ internal static class ArtifactLowering
             context.Sink.Coverage.Lowered(GenerationFactSemanticKey.Relationship(relationship));
         }
     }
-
-    static PropertySyntax BuildProperty(PropertyDefinition property, LoweringContext context) => new(
-        property.Name,
-        BuildType(property.Type, context),
-        Generated,
-        property.IsIdentifier);
-
-    static TypeRefSyntax BuildType(TypeReferenceDefinition type, LoweringContext context) => new(
-        context.TypeName(type),
-        type.IsCollection,
-        type.IsOptional,
-        Generated);
 }

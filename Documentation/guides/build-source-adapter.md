@@ -22,7 +22,7 @@ flowchart LR
 | --- | --- |
 | `Cratis.Screenplay.Generation.Contracts` | Framework-neutral facts, identities, evidence, and diagnostics |
 | `Cratis.Screenplay.Generation` | Resolution, lowering, canonical printing, and compiler verification |
-| `Cratis.Screenplay.Generation.DotNet` | Roslyn analysis, source evidence, type shapes, concepts, and source placement |
+| `Cratis.Screenplay.Generation.DotNet` | Roslyn analysis, source evidence, type shapes, `DotNetConceptFacts`, `DotNetCompositeTypeFacts`, and source placement |
 | `Cratis.Screenplay.Generation.DotNet.Vogen` | Optional Vogen source adapter composed by a host; ecosystem adapters do not need it unless they own that composition |
 
 Only these four Generation packages release in lockstep. Ecosystem adapters and hosts have independent versions.
@@ -47,6 +47,7 @@ Reference one version across all directly referenced Screenplay Generation packa
 | Adapter, context, neutral fact, evidence, and diagnostic contracts | Yes | Yes |
 | Stable source identity, fixed source snapshots, and strict placement | Yes | Yes |
 | Executable specification facts and `DotNetConceptFacts` | Yes | Yes |
+| `DotNetCompositeTypeFacts` | No | No (unreleased) |
 | Symbol, invocation, and exact normalized signature helpers | Yes | Yes |
 | Bounded scalar, `typeof`, payload, and collection extraction | Yes | Yes |
 | Overload-safe subjects, alternate source owners, and flat compatibility placement | Yes | Yes |
@@ -493,6 +494,20 @@ var facts = DotNetConceptFacts.Emit(
 
 Do not infer concepts from names such as `Id`, from having one property, or from an arbitrary record-struct shape. If the framework nominates the concept but does not prove its primitive backing, retain the concept artifact and emit an adapter-owned `Unsupported` diagnostic instead of inventing a representation.
 
+## Nominate composite field types
+
+Call `DotNetCompositeTypeFacts.Emit` with the adapter's admitted artifact types as roots and the exact subjects already declared as concepts or enums:
+
+```csharp
+var closure = DotNetCompositeTypeFacts.Emit(admittedArtifactTypes, declaredValueSubjects, context, adapterIdentity);
+```
+
+Add `closure.Facts` and `closure.Diagnostics` to the adapter contribution. The helper walks public readable instance properties declared on the roots and their reachable authored composite types; inherited-only properties selected by `EmitWithSurface` are not roots of this walk. It skips enums and already-declared subjects. The generator binds the exact type references and emits application-level `type` declarations. It omits conflicting declarations (`GEN0098`) and cycles (`GEN0099`) without removing their consumers.
+
+`System.TimeOnly` keeps its plain name and produces `DOTNETFT0001`; it is not mapped to a primitive. An artifact subject used as a field type produces `DOTNETFT0002` instead of a second declaration. Adapters that already retain such uses as unbound types can keep their existing fallback for those members.
+
+With adapter adoption, authored `Contact` field types like those in Helpdesk and IncidentService can resolve to generated declarations instead of producing `PLAY0165`. In Trip, the unsupported `TimeOnly`, `Movement[]`, and `Stop[]` references still produce unknown-type warnings alongside the explicit field-type diagnostics. Existing adapters do not opt in automatically.
+
 ### Retain backend scope provenance
 
 A stored occurrence is identified by `ArtifactKey`'s exact `(Subject, Kind, Scope)`. `BackendScopeKey` pairs the exact store-registration `SubjectId` with an optional, case-sensitive `EventModelName`; `BackendScopeDefinition.Name` is display metadata only. Emit a located `BackendScopeFact` for each registration and declare the appended `BackendScope` capability (17). Source authority remains the host's responsibility. Do not derive store identity from placement, CLR display names, or another adapter's private state.
@@ -503,7 +518,9 @@ The resolver retains declarations and evidence in `Graph.BackendScopes`. Missing
 
 **Backend scope is provenance, not executable Screenplay storage semantics.** Current `.play` cannot express store registration or event-model scope. Noncolliding structural syntax is compiler-verified, but affected emitted facts are `PartiallyLowered` (4), with the located `BackendScopeNotSupported` diagnostic. Scope and usage declarations remain `ProvenanceOnly`; they are not fictitious syntax. Scope never invents modules, slices, filenames, `eventsource`, or `sink` declarations. Distinct occurrences that would erase to the same emitted name/kind in the same module/feature/slice namespace are all omitted with `BackendScopeOutputCollision` (Error); `IsSuccess` is false. Host-selected distinct namespaces remain valid. No occurrence is renamed, merged, moved, or chosen arbitrarily.
 
-Scope diagnostics are `UnknownBackendScope` (GEN0059), `ConflictingBackendScope` (GEN0060), `AmbiguousBackendScopeOwnership` (GEN0061), `BackendScopeNotSupported` (GEN0062), `BackendScopeOutputCollision` (GEN0063), and `InvalidBackendScopeUsage` (GEN0064). The language follow-up is [Cratis/Screenplay#1352](https://github.com/Cratis/Screenplay/issues/1352); this package adds no `.play` grammar.
+Scope diagnostics are `UnknownBackendScope` (GEN0059), `ConflictingBackendScope` (GEN0060), `AmbiguousBackendScopeOwnership` (GEN0061), `BackendScopeNotSupported` (GEN0062), `BackendScopeOutputCollision` (GEN0063), and `InvalidBackendScopeUsage` (GEN0064). This package adds no `.play` grammar.
+
+Screenplay decided not to add a store or event-model construct ([decision 0212](https://github.com/Cratis/Screenplay/blob/main/decisions/0212-backend-store-scope-is-the-application-boundary.md)). One Screenplay application is one event store and one event model. A separate document store is a named `sink`, and a separate event store or event model is a separate application reached through public events. Backend scope therefore stays provenance only, and GEN0062 and GEN0063 remain the permanent reports for scope that `.play` cannot express.
 
 ### Join independently proved artifact usage
 

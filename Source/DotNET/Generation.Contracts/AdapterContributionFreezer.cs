@@ -364,15 +364,8 @@ static class AdapterContributionFreezer
     static GenerationFact? FreezeGranularFact(
         GenerationFact fact,
         FactEnvelope envelope,
-        AdapterContributionAdmissionContext context) => fact switch
-        {
-            ArtifactDeclarationFact declaration => GranularFactFreezer.Freeze(declaration, envelope.Id, envelope.Subject, envelope.Evidence, envelope.Path, context),
-            ArtifactMemberDeclarationFact member => GranularFactFreezer.Freeze(member, envelope.Id, envelope.Subject, envelope.Evidence, envelope.Path, context),
-            ArtifactMemberTypeUseFact typeUse => GranularFactFreezer.Freeze(typeUse, envelope.Id, envelope.Subject, envelope.Evidence, envelope.Path, context),
-            TypeUseBindingFact binding => GranularFactFreezer.Freeze(binding, envelope.Id, envelope.Subject, envelope.Evidence, envelope.Path, context),
-            ArtifactMemberRoleFact role => GranularFactFreezer.Freeze(role, envelope.Id, envelope.Subject, envelope.Evidence, envelope.Path, context),
-            _ => FreezeTypeUseOmission(fact, envelope, context)
-        };
+        AdapterContributionAdmissionContext context) =>
+        GranularFactFreezer.Freeze(fact, envelope, context) ?? FreezeTypeUseOmission(fact, envelope, context);
 
     static GenerationFact? FreezeTypeUseOmission(
         GenerationFact fact,

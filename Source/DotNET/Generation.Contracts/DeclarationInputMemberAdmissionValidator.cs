@@ -34,7 +34,7 @@ static class DeclarationInputMemberAdmissionValidator
                 break;
             case DeclarationInputMemberTypeUseFact typeUse:
                 Member(typeUse.Definition.Member, typeUse, path, context);
-                GranularFactAdmissionValidator.Validate(ArtifactTypeUse(typeUse), path, context);
+                ArtifactMemberFactAdmission.Validate(ArtifactTypeUse(typeUse), path, context);
                 break;
             case MethodDeclarationExecutionFact execution:
                 Execution(execution, path, context);

@@ -20,8 +20,7 @@ static class ArtifactFactAdmissionValidator
         AdapterContributionAdmissionValidator.ValidateRequiredText(
             definition.Name,
             $"{path}.Definition.Name",
-            fact.Id,
-            fact.Subject,
+            (fact.Id, fact.Subject),
             context);
 
         for (var index = 0; index < definition.Properties.Count; index++)
@@ -31,14 +30,12 @@ static class ArtifactFactAdmissionValidator
             AdapterContributionAdmissionValidator.ValidateRequiredText(
                 property.Name,
                 $"{propertyPath}.Name",
-                fact.Id,
-                fact.Subject,
+                (fact.Id, fact.Subject),
                 context);
             AdapterContributionAdmissionValidator.ValidateType(
                 property.Type,
                 $"{propertyPath}.Type",
-                fact.Id,
-                fact.Subject,
+                (fact.Id, fact.Subject),
                 context);
         }
 
@@ -70,14 +67,12 @@ static class ArtifactFactAdmissionValidator
         AdapterContributionAdmissionValidator.ValidateRequiredText(
             fact.Placement.Module,
             $"{path}.Placement.Module",
-            fact.Id,
-            fact.Subject,
+            (fact.Id, fact.Subject),
             context);
         AdapterContributionAdmissionValidator.ValidateRequiredText(
             fact.Placement.Slice,
             $"{path}.Placement.Slice",
-            fact.Id,
-            fact.Subject,
+            (fact.Id, fact.Subject),
             context);
         context.Enum(
             fact.Placement.SliceKind,
@@ -91,8 +86,7 @@ static class ArtifactFactAdmissionValidator
             AdapterContributionAdmissionValidator.ValidateRequiredText(
                 fact.Placement.Features[index],
                 $"{path}.Placement.Features[{index}]",
-                fact.Id,
-                fact.Subject,
+                (fact.Id, fact.Subject),
                 context);
         }
     }

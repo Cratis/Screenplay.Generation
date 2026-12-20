@@ -255,7 +255,7 @@ public static class DotNetSource
             .Select(_ => _.GetSyntax().GetLocation())
             .FirstOrDefault();
 
-        return EvidenceFor(location, adapter, strength, sourceRoot, explanation);
+        return BuildEvidence(adapter, strength, RangeOrNull(location, sourceRoot), explanation);
     }
 
     /// <summary>
@@ -278,7 +278,7 @@ public static class DotNetSource
             .Select(_ => _.GetSyntax().GetLocation())
             .FirstOrDefault();
 
-        return EvidenceFor(location, adapter, project, strength, explanation);
+        return BuildEvidence(adapter, strength, ProjectRangeOrNull(location, project), explanation);
     }
 
     /// <summary>
@@ -339,12 +339,8 @@ public static class DotNetSource
         EvidenceStrength strength,
         string? explanation = null)
     {
-        var reference = attribute.ApplicationSyntaxReference;
-        var location = reference is not null && project.AuthoredSyntaxTrees.Contains(reference.SyntaxTree)
-            ? reference.GetSyntax().GetLocation()
-            : null;
-
-        return EvidenceFor(location, adapter, project, strength, explanation);
+        var location = AttributeLocation(attribute, project.AuthoredSyntaxTrees.Contains);
+        return BuildEvidence(adapter, strength, ProjectRangeOrNull(location, project), explanation);
     }
 
     static IReadOnlyList<TNode> AuthoredNodesIn<TNode>(DotNetProjectCompilation project)
@@ -461,39 +457,32 @@ public static class DotNetSource
         AdapterIdentity adapter,
         EvidenceStrength strength,
         string? sourceRoot,
-        string? explanation)
+        string? explanation) =>
+        BuildEvidence(adapter, strength, RangeOrNull(AttributeLocation(attribute, isAuthored), sourceRoot), explanation);
+
+    static Location? AttributeLocation(AttributeData attribute, Func<SyntaxTree, bool> isAuthored)
     {
         var reference = attribute.ApplicationSyntaxReference;
-        var location = reference is not null && isAuthored(reference.SyntaxTree)
+        return reference is not null && isAuthored(reference.SyntaxTree)
             ? reference.GetSyntax().GetLocation()
             : null;
-
-        return EvidenceFor(location, adapter, strength, sourceRoot, explanation);
     }
 
-    static Evidence EvidenceFor(
-        Location? location,
-        AdapterIdentity adapter,
-        EvidenceStrength strength,
-        string? sourceRoot,
-        string? explanation) => new()
-        {
-            Adapter = adapter,
-            Strength = strength,
-            Source = location is null ? null : Range(location, sourceRoot),
-            Explanation = explanation
-        };
+    static SourceRange? RangeOrNull(Location? location, string? sourceRoot) =>
+        location is null ? null : Range(location, sourceRoot);
 
-    static Evidence EvidenceFor(
-        Location? location,
+    static SourceRange? ProjectRangeOrNull(Location? location, DotNetProjectCompilation project) =>
+        location is null ? null : RangeForProject(location, project);
+
+    static Evidence BuildEvidence(
         AdapterIdentity adapter,
-        DotNetProjectCompilation project,
         EvidenceStrength strength,
+        SourceRange? source,
         string? explanation) => new()
         {
             Adapter = adapter,
             Strength = strength,
-            Source = location is null ? null : RangeForProject(location, project),
+            Source = source,
             Explanation = explanation
         };
 

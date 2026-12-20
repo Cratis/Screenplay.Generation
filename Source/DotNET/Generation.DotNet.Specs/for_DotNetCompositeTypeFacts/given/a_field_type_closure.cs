@@ -1,0 +1,35 @@
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+namespace Cratis.Screenplay.Generation.DotNet.for_DotNetCompositeTypeFacts.given;
+
+public class a_field_type_closure : DotNet.given.a_compilation
+{
+    protected static readonly AdapterIdentity Adapter = new() { Id = "example", Version = "1.0.0" };
+
+    protected static DotNetProjectCompilation ProjectWith(string source) => ProjectWith(
+        new SourceFile("/workspace/Shapes/Fields.cs", source));
+
+    protected static DotNetProjectCompilation ProjectWith(params SourceFile[] sources)
+    {
+        var compilation = CompilationFrom(sources);
+        return new()
+        {
+            Name = "Shapes",
+            Compilation = compilation,
+            SourceRoot = "/workspace/Shapes",
+            AuthoredSyntaxTrees = compilation.SyntaxTrees.ToHashSet()
+        };
+    }
+
+    protected static INamedTypeSymbol TypeIn(DotNetProjectCompilation project, string name) => TypeNamed(project.Compilation, $"Shapes.{name}");
+
+    protected static DotNetCompositeTypeClosure Emit(
+        DotNetProjectCompilation project,
+        IReadOnlySet<SubjectId> declared,
+        params string[] roots) => DotNetCompositeTypeFacts.Emit(
+        [.. roots.Select(name => TypeIn(project, name))], declared, new DotNetAnalysisContext([project]), Adapter);
+
+    protected static DotNetCompositeTypeClosure Emit(DotNetProjectCompilation project, params string[] roots) =>
+        Emit(project, new HashSet<SubjectId>(), roots);
+}

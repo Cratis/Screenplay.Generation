@@ -10,120 +10,86 @@ internal sealed record ResolvedSpecificationFacts(
 
 internal static class SpecificationFactResolver
 {
+    static readonly FactResolution<SpecificationScenarioFact, SpecificationScenarioDefinition, ResolvedSpecificationScenarioVariant, ResolvedSpecificationScenario> _scenarioResolution = new(
+        fact => fact.Definition,
+        fact => fact.Evidence,
+        definition => Structural.SpecificationScenarioKey(definition.Key),
+        definition => Canonical.SpecificationScenarioKey(definition.Key),
+        Structural.SpecificationScenario,
+        Canonical.SpecificationScenario,
+        (definition, evidence) => new() { Definition = definition, Evidence = evidence },
+        variants => new() { Key = variants[0].Definition.Key, Variants = variants },
+        scenario => scenario.IsConflicted ? ConflictFor(scenario) : null);
+
+    static readonly FactResolution<SpecificationStepFact, SpecificationStepDefinition, ResolvedSpecificationStepVariant, ResolvedSpecificationStep> _stepResolution = new(
+        fact => fact.Definition,
+        fact => fact.Evidence,
+        definition => Structural.SpecificationStepKey(definition.Key),
+        definition => Canonical.SpecificationStepKey(definition.Key),
+        Structural.SpecificationStep,
+        Canonical.SpecificationStep,
+        (definition, evidence) => new() { Definition = definition, Evidence = evidence },
+        variants => new() { Key = variants[0].Definition.Key, Variants = variants },
+        step => step.IsConflicted ? ConflictFor(step) : null);
+
+    static readonly FactResolution<SpecificationValueFact, SpecificationValueDefinition, ResolvedSpecificationValueVariant, ResolvedSpecificationValue> _valueResolution = new(
+        fact => fact.Definition,
+        fact => fact.Evidence,
+        definition => Structural.SpecificationValueKey(definition.Key),
+        definition => Canonical.SpecificationValueKey(definition.Key),
+        Structural.SpecificationValue,
+        Canonical.SpecificationValue,
+        (definition, evidence) => new() { Definition = definition, Evidence = evidence },
+        variants => new() { Key = variants[0].Definition.Key, Variants = variants },
+        value => value.IsConflicted ? ConflictFor(value) : null);
+
     public static ResolvedSpecificationFacts Resolve(
         IEnumerable<SpecificationScenarioFact> scenarioFacts,
         IEnumerable<SpecificationStepFact> stepFacts,
         IEnumerable<SpecificationValueFact> valueFacts,
         List<GenerationDiagnostic> diagnostics)
     {
-        var scenarios = ResolveScenarios(
+        var scenarios = ResolveFacts(
             scenarioFacts.Where(fact => ValidateScenarioFact(fact, diagnostics)),
+            _scenarioResolution,
             diagnostics);
-        var steps = ResolveSteps(stepFacts, diagnostics);
-        var values = ResolveValues(valueFacts, diagnostics);
+        var steps = ResolveFacts(stepFacts, _stepResolution, diagnostics);
+        var values = ResolveFacts(valueFacts, _valueResolution, diagnostics);
         return new(scenarios, steps, values);
     }
 
-    static ResolvedSpecificationScenario[] ResolveScenarios(
-        IEnumerable<SpecificationScenarioFact> facts,
+    static TResolved[] ResolveFacts<TFact, TDefinition, TVariant, TResolved>(
+        IEnumerable<TFact> facts,
+        FactResolution<TFact, TDefinition, TVariant, TResolved> resolution,
         List<GenerationDiagnostic> diagnostics) =>
         [
             .. facts
-                .GroupBy(fact => Structural.SpecificationScenarioKey(fact.Definition.Key), StringComparer.Ordinal)
-                .OrderBy(group => Canonical.SpecificationScenarioKey(group.First().Definition.Key), StringComparer.Ordinal)
+                .GroupBy(fact => resolution.StructuralKey(resolution.DefinitionOf(fact)), StringComparer.Ordinal)
+                .OrderBy(group => resolution.CanonicalKey(resolution.DefinitionOf(group.First())), StringComparer.Ordinal)
                 .ThenBy(group => group.Key, StringComparer.Ordinal)
                 .Select(group =>
                 {
-                    var variants = group
-                        .GroupBy(fact => Structural.SpecificationScenario(fact.Definition), StringComparer.Ordinal)
-                        .OrderBy(variant => Canonical.SpecificationScenario(variant.First().Definition), StringComparer.Ordinal)
-                        .ThenBy(variant => variant.Key, StringComparer.Ordinal)
-                        .Select(variant => new ResolvedSpecificationScenarioVariant
-                        {
-                            Definition = variant.First().Definition,
-                            Evidence = OrderedEvidence(variant.Select(fact => fact.Evidence))
-                        })
-                        .ToArray();
-                    var scenario = new ResolvedSpecificationScenario
+                    var resolved = resolution.CreateResolved(ResolveVariants(group, resolution));
+                    if (resolution.ConflictOf(resolved) is { } conflict)
                     {
-                        Key = variants[0].Definition.Key,
-                        Variants = variants
-                    };
-                    if (scenario.IsConflicted)
-                    {
-                        diagnostics.Add(ConflictFor(scenario));
+                        diagnostics.Add(conflict);
                     }
 
-                    return scenario;
+                    return resolved;
                 })
         ];
 
-    static ResolvedSpecificationStep[] ResolveSteps(
-        IEnumerable<SpecificationStepFact> facts,
-        List<GenerationDiagnostic> diagnostics) =>
+    static TVariant[] ResolveVariants<TFact, TDefinition, TVariant, TResolved>(
+        IEnumerable<TFact> group,
+        FactResolution<TFact, TDefinition, TVariant, TResolved> resolution) =>
         [
-            .. facts
-                .GroupBy(fact => Structural.SpecificationStepKey(fact.Definition.Key), StringComparer.Ordinal)
-                .OrderBy(group => Canonical.SpecificationStepKey(group.First().Definition.Key), StringComparer.Ordinal)
-                .ThenBy(group => group.Key, StringComparer.Ordinal)
-                .Select(group =>
-                {
-                    var variants = group
-                        .GroupBy(fact => Structural.SpecificationStep(fact.Definition), StringComparer.Ordinal)
-                        .OrderBy(variant => Canonical.SpecificationStep(variant.First().Definition), StringComparer.Ordinal)
-                        .ThenBy(variant => variant.Key, StringComparer.Ordinal)
-                        .Select(variant => new ResolvedSpecificationStepVariant
-                        {
-                            Definition = variant.First().Definition,
-                            Evidence = OrderedEvidence(variant.Select(fact => fact.Evidence))
-                        })
-                        .ToArray();
-                    var step = new ResolvedSpecificationStep
-                    {
-                        Key = variants[0].Definition.Key,
-                        Variants = variants
-                    };
-                    if (step.IsConflicted)
-                    {
-                        diagnostics.Add(ConflictFor(step));
-                    }
-
-                    return step;
-                })
-        ];
-
-    static ResolvedSpecificationValue[] ResolveValues(
-        IEnumerable<SpecificationValueFact> facts,
-        List<GenerationDiagnostic> diagnostics) =>
-        [
-            .. facts
-                .GroupBy(fact => Structural.SpecificationValueKey(fact.Definition.Key), StringComparer.Ordinal)
-                .OrderBy(group => Canonical.SpecificationValueKey(group.First().Definition.Key), StringComparer.Ordinal)
-                .ThenBy(group => group.Key, StringComparer.Ordinal)
-                .Select(group =>
-                {
-                    var variants = group
-                        .GroupBy(fact => Structural.SpecificationValue(fact.Definition), StringComparer.Ordinal)
-                        .OrderBy(variant => Canonical.SpecificationValue(variant.First().Definition), StringComparer.Ordinal)
-                        .ThenBy(variant => variant.Key, StringComparer.Ordinal)
-                        .Select(variant => new ResolvedSpecificationValueVariant
-                        {
-                            Definition = variant.First().Definition,
-                            Evidence = OrderedEvidence(variant.Select(fact => fact.Evidence))
-                        })
-                        .ToArray();
-                    var value = new ResolvedSpecificationValue
-                    {
-                        Key = variants[0].Definition.Key,
-                        Variants = variants
-                    };
-                    if (value.IsConflicted)
-                    {
-                        diagnostics.Add(ConflictFor(value));
-                    }
-
-                    return value;
-                })
+            .. group
+                .GroupBy(fact => resolution.StructuralDefinition(resolution.DefinitionOf(fact)), StringComparer.Ordinal)
+                .OrderBy(variant => resolution.CanonicalDefinition(resolution.DefinitionOf(variant.First())), StringComparer.Ordinal)
+                .ThenBy(variant => variant.Key, StringComparer.Ordinal)
+                .Select(variant => resolution.CreateVariant(
+                    resolution.DefinitionOf(variant.First()),
+                    OrderedEvidence(variant.Select(resolution.EvidenceOf))))
         ];
 
     static bool ValidateScenarioFact(
@@ -189,4 +155,15 @@ internal static class SpecificationFactResolver
         Source = FirstSource(value.Variants.SelectMany(variant => variant.Evidence)),
         Subject = value.Key.Step.Scenario.Scenario
     };
+
+    sealed record FactResolution<TFact, TDefinition, TVariant, TResolved>(
+        Func<TFact, TDefinition> DefinitionOf,
+        Func<TFact, Evidence> EvidenceOf,
+        Func<TDefinition, string> StructuralKey,
+        Func<TDefinition, string> CanonicalKey,
+        Func<TDefinition, string> StructuralDefinition,
+        Func<TDefinition, string> CanonicalDefinition,
+        Func<TDefinition, IReadOnlyList<Evidence>, TVariant> CreateVariant,
+        Func<TVariant[], TResolved> CreateResolved,
+        Func<TResolved, GenerationDiagnostic?> ConflictOf);
 }
