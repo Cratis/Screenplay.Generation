@@ -72,6 +72,7 @@ public sealed class ScreenplayLowerer
                 .Select(_ => SliceLowering.BuildModule(_.Key, _, context))
         ];
 
+        ValidatorLowering.OmitUnavailableTargets(graph, sink);
         return new()
         {
             Application = new ApplicationSyntax(

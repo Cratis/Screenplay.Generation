@@ -7,7 +7,7 @@ namespace Cratis.Screenplay.Generation;
 
 readonly record struct FactEnvelope(FactId Id, SubjectId Subject, Evidence Evidence, string Path);
 
-static class AdapterContributionFreezer
+internal static partial class AdapterContributionFreezer
 {
     public static FrozenAdapterContributionInput Freeze(
         AdapterDescriptor? descriptor,
@@ -200,6 +200,7 @@ static class AdapterContributionFreezer
         var envelope = new FactEnvelope(id, subject, evidence, path);
         return fact switch
         {
+            ValidatorApplicationFact => CentrallyDerivedFact(fact, path, context),
             ArtifactFact artifact => new ArtifactFact
             {
                 Id = id,
@@ -254,6 +255,7 @@ static class AdapterContributionFreezer
                 Evidence = envelope.Evidence,
                 Definition = FreezeConceptValidation(validation.Definition, $"{envelope.Path}.Definition", context)
             },
+            ValidatorDeclarationFact or ValidatorApplicabilityFact or ValidationActivationFact => FreezeValidatorFact(fact, envelope, context),
             _ => FreezeSpecificationFact(fact, envelope, context)
         };
 
@@ -1012,6 +1014,9 @@ static class AdapterContributionFreezer
         ConceptRepresentationFact => (int)GenerationFactCapability.ConceptRepresentation,
         ConceptAttributeFact => (int)GenerationFactCapability.ConceptAttribute,
         ConceptValidationRuleFact => (int)GenerationFactCapability.ConceptValidationRule,
+        ValidatorDeclarationFact => (int)GenerationFactCapability.ValidatorDeclaration,
+        ValidatorApplicabilityFact => (int)GenerationFactCapability.ValidatorApplicability,
+        ValidationActivationFact => (int)GenerationFactCapability.ValidationActivation,
         _ => SpecificationFamily(fact)
     };
 

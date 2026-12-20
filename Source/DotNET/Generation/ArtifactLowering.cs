@@ -51,7 +51,7 @@ internal static class ArtifactLowering
             definition.Name,
             definition.Properties.Select(_ => BuildProperty(_, context)),
             null,
-            [],
+            context.ValidationsFor(definition),
             produces,
             handler,
             Generated,

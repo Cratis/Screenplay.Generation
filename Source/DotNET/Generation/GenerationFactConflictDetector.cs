@@ -35,6 +35,8 @@ internal static class GenerationFactConflictDetector
             SpecificationScenarioFact or
             SpecificationStepFact or
             SpecificationValueFact => SpecificationFamilyConflicted(fact, graph),
+            ValidatorDeclarationFact => graph.Diagnostics.Any(diagnostic => diagnostic.Code == GenerationDiagnosticCodes.ConflictingValidatorRule && diagnostic.Facts.Contains(fact.Id)),
+            ValidatorApplicationFact { Definition: { } definition } => graph.ValidatorApplications.Any(application => application.IsConflicted && application.Key == Canonical.ValidatorApplicationKey(definition)),
             _ => false
         };
     }
