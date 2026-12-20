@@ -15,8 +15,8 @@ public class and_types_form_a_cycle : given.composite_declarations
         .. Event("IncidentLogged", "LogIncident", Property("item", "PlainA", Subject("A")))]);
 
     [Fact] void should_report_one_cycle_diagnostic_per_cycle() => _result.Diagnostics
-        .Where(_ => _.Code == GenerationDiagnosticCodes.CyclicCompositeType)
-        .Where(_ => _.Severity == GenerationDiagnosticSeverity.Warning && _.Outcome == GenerationDiagnosticOutcome.Unsupported)
+        .Where(_ => _.Code == GenerationDiagnosticCodes.CyclicCompositeType &&
+                    _.Severity == GenerationDiagnosticSeverity.Warning && _.Outcome == GenerationDiagnosticOutcome.Unsupported)
         .Select(_ => _.Subject!.Value)
         .Order(StringComparer.Ordinal)
         .ShouldEqual([Subject("A").Value, Subject("C").Value]);

@@ -31,7 +31,9 @@ public class composite_declarations : for_ScreenplayDefinitionGenerator.given.a_
     [
         .. Event("IncidentLogged", "LogIncident", Property("contact", "Contact", Subject("Contact"))),
         Composite("Phone", Subject("Phone"), Property("number", "String")),
-        Composite("Contact", Subject("Contact"),
+        Composite(
+            "Contact",
+            Subject("Contact"),
             Property("address", "Address", Subject("Address"), isOptional: true),
             Property("phones", "Phone", Subject("Phone"), isCollection: true)),
         Composite("Address", Subject("Address"), Property("line", "String"))

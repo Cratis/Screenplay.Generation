@@ -87,6 +87,34 @@ public sealed class ScreenplayLowerer
         };
     }
 
+    internal static GenerationDiagnostic? ArtifactKindProblem(ArtifactDefinition artifact, SourceRange? source)
+    {
+        if (CanLower(artifact.Key.Kind))
+        {
+            return null;
+        }
+
+        var diagnostic = IsKnownArtifactKind(artifact.Key.Kind)
+            ? Warning(
+                GenerationDiagnosticCodes.UnsupportedArtifact,
+                GenerationDiagnosticOutcome.Unsupported,
+                $"The recognized {artifact.Key.Kind} artifact '{artifact.Name}' cannot yet be represented by the Screenplay lowerer and was omitted")
+            : Warning(
+                GenerationDiagnosticCodes.UnsupportedArtifactKind,
+                OutcomeFor(artifact.Key.Kind, ArtifactKind.Unknown),
+                $"Artifact '{artifact.Name}' uses unknown or undefined ArtifactKind value '{(int)artifact.Key.Kind}' and was omitted");
+        return diagnostic with { Source = source, Subject = artifact.Key.Subject };
+    }
+
+    internal static SourceRange? SourceForArtifact(ResolvedApplicationGraph graph, ArtifactKey key)
+    {
+        var variants = graph.Artifacts
+            .Where(_ => Structural.ArtifactKey(_.Key) == Structural.ArtifactKey(key))
+            .SelectMany(_ => _.Variants)
+            .ToArray();
+        return FirstSource(variants.SelectMany(_ => _.DeclarationEvidence)) ?? FirstSource(variants.SelectMany(_ => _.Evidence));
+    }
+
     static void OmitUnplaced(
         ResolvedApplicationGraph graph,
         IReadOnlyList<ArtifactDefinition> definitions,
@@ -210,34 +238,6 @@ public sealed class ScreenplayLowerer
             Source = source,
             Subject = artifact.Key.Subject
         };
-
-    internal static GenerationDiagnostic? ArtifactKindProblem(ArtifactDefinition artifact, SourceRange? source)
-    {
-        if (CanLower(artifact.Key.Kind))
-        {
-            return null;
-        }
-
-        var diagnostic = IsKnownArtifactKind(artifact.Key.Kind)
-            ? Warning(
-                GenerationDiagnosticCodes.UnsupportedArtifact,
-                GenerationDiagnosticOutcome.Unsupported,
-                $"The recognized {artifact.Key.Kind} artifact '{artifact.Name}' cannot yet be represented by the Screenplay lowerer and was omitted")
-            : Warning(
-                GenerationDiagnosticCodes.UnsupportedArtifactKind,
-                OutcomeFor(artifact.Key.Kind, ArtifactKind.Unknown),
-                $"Artifact '{artifact.Name}' uses unknown or undefined ArtifactKind value '{(int)artifact.Key.Kind}' and was omitted");
-        return diagnostic with { Source = source, Subject = artifact.Key.Subject };
-    }
-
-    internal static SourceRange? SourceForArtifact(ResolvedApplicationGraph graph, ArtifactKey key)
-    {
-        var variants = graph.Artifacts
-            .Where(_ => Structural.ArtifactKey(_.Key) == Structural.ArtifactKey(key))
-            .SelectMany(_ => _.Variants)
-            .ToArray();
-        return FirstSource(variants.SelectMany(_ => _.DeclarationEvidence)) ?? FirstSource(variants.SelectMany(_ => _.Evidence));
-    }
 
     static SourceRange? SourceForPlacement(ResolvedApplicationGraph graph, ArtifactKey key) =>
         FirstSource(graph.Placements

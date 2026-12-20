@@ -50,7 +50,7 @@ internal static class CompositeTypeLowering
     {
         var type = new TypeSyntax(
             definition.Name,
-            definition.Properties.Select(property => ArtifactLowering.BuildProperty(property, context)).ToArray(),
+            [.. definition.Properties.Select(property => ArtifactLowering.BuildProperty(property, context))],
             Generated,
             definition.Description)
         {
@@ -65,7 +65,7 @@ internal static class CompositeTypeLowering
 
     static void OmitConflicts(
         Dictionary<string, ArtifactDefinition> candidates,
-        IReadOnlySet<string> conceptSubjects,
+        HashSet<string> conceptSubjects,
         IReadOnlyDictionary<string, string> conceptNames,
         LoweringSink sink)
     {

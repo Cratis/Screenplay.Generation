@@ -15,7 +15,7 @@ public class and_types_are_nested : given.composite_declarations
     [InlineData("Address")]
     [InlineData("Phone")]
     void should_declare_the_nested_type(string name) => _result.Source.ShouldContain($"type {name}");
-    [Fact] void should_preserve_optionality() => _result.Source.ShouldContain("address Address?");
+    [Fact] void should_preserve_optionality() => _result.Source.ShouldContain("address Address optional");
     [Fact] void should_preserve_the_collection_shape() => _result.Source.ShouldContain("phones Phone[]");
     [Fact] void should_reference_the_composite_from_the_event() => _result.Source.ShouldContain("contact Contact");
     [Fact] void should_order_types_by_name() => (_result.Application.Types ?? []).Select(_ => _.Name).ShouldEqual(["Address", "Contact", "Phone"]);

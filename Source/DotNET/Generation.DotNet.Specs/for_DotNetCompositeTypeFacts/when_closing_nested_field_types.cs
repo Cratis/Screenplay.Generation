@@ -38,7 +38,7 @@ public class when_closing_nested_field_types : given.a_field_type_closure
     {
         var use = _result.Facts.OfType<ArtifactMemberTypeUseFact>().Single(_ => _.Definition.Member.Name == member).Definition.Type;
         use.ObservedTypeSubject.ShouldEqual(_project.SubjectForType(TypeIn(_project, type)));
-        use.Shape.ShouldEqual([wrapper, TypeUseShapeKind.Named]);
+        use.Shape.ShouldEqual(wrapper, TypeUseShapeKind.Named);
     }
 
     [Fact] void should_not_nominate_the_root() => _result.Facts.Any(_ => _.Subject == _project.SubjectForType(TypeIn(_project, "IncidentLogged"))).ShouldBeFalse();

@@ -71,11 +71,13 @@ public class when_generating_canonical_field_shapes : given.a_field_type_closure
                 {
                     Module = "Shapes",
                     Features = ["FieldShapes"],
-                    Slice = type.Name is "LogIncident" or "IncidentLogged" ? "Incident" : "Trip",
+                    Slice = string.Equals(type.Name, "LogIncident", StringComparison.Ordinal) ||
+                        string.Equals(type.Name, "IncidentLogged", StringComparison.Ordinal) ? "Incident" : "Trip",
                     SliceKind = GenerationSliceKind.StateChange
                 }
             },
             .. members,
+
             // Keep the adapter's existing unbound fallback for the two explicitly unsupported artifact-as-value members.
             .. members.OfType<ArtifactMemberTypeUseFact>().Where(_ => type.Name == "Travel").Select(observation => new TypeUseBindingPolicyFact
             {

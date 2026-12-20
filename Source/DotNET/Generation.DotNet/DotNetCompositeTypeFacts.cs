@@ -72,7 +72,11 @@ public static class DotNetCompositeTypeFacts
 
         if (DotNetSubjectIds.MetadataName(terminal) == "System.TimeOnly")
         {
-            diagnostics.Add(Unsupported(owner, property, context.Adapter, DotNetFieldTypeDiagnosticCodes.UnsupportedFieldType,
+            diagnostics.Add(Unsupported(
+                owner,
+                property,
+                context.Adapter,
+                DotNetFieldTypeDiagnosticCodes.UnsupportedFieldType,
                 "uses System.TimeOnly; Screenplay has no time-of-day primitive, so the member keeps the type name 'TimeOnly' without primitive semantics"));
             return null;
         }
@@ -86,7 +90,11 @@ public static class DotNetCompositeTypeFacts
         {
             if (field.Subject != owner.Subject)
             {
-                diagnostics.Add(Unsupported(owner, property, context.Adapter, DotNetFieldTypeDiagnosticCodes.ArtifactUsedAsFieldType,
+                diagnostics.Add(Unsupported(
+                    owner,
+                    property,
+                    context.Adapter,
+                    DotNetFieldTypeDiagnosticCodes.ArtifactUsedAsFieldType,
                     $"uses artifact '{field.Symbol.Name}' as a field type; an artifact subject is not nominated as a composite value"));
             }
 
@@ -100,7 +108,11 @@ public static class DotNetCompositeTypeFacts
 
         if (field.Symbol.IsGenericType)
         {
-            diagnostics.Add(Unsupported(owner, property, context.Adapter, DotNetFieldTypeDiagnosticCodes.UnsupportedFieldType,
+            diagnostics.Add(Unsupported(
+                owner,
+                property,
+                context.Adapter,
+                DotNetFieldTypeDiagnosticCodes.UnsupportedFieldType,
                 $"uses generic authored type '{field.Symbol.Name}', which Screenplay cannot represent as a composite value"));
             return null;
         }

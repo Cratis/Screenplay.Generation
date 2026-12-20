@@ -7,12 +7,14 @@ public class when_field_types_form_a_cycle : given.a_field_type_closure
 {
     DotNetCompositeTypeClosure _result;
 
-    void Because() => _result = Emit(ProjectWith("""
-        using System.Collections.Generic;
-        namespace Shapes;
-        public sealed record NodeChanged(Node Node);
-        public sealed record Node(Node? Parent, IReadOnlyList<Node> Children);
-        """), "NodeChanged");
+    void Because() => _result = Emit(
+        ProjectWith("""
+            using System.Collections.Generic;
+            namespace Shapes;
+            public sealed record NodeChanged(Node Node);
+            public sealed record Node(Node? Parent, IReadOnlyList<Node> Children);
+            """),
+        "NodeChanged");
 
     [Fact] void should_terminate_with_one_node_fact() => _result.Facts.OfType<ArtifactFact>().Select(_ => _.Definition.Name).ShouldEqual(["Node"]);
 }
