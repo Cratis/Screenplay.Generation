@@ -1,7 +1,6 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -17,39 +16,13 @@ internal sealed partial class SpecificationEventSourceBinding(
     IReadOnlyList<ResolvedRelationship> relationships)
 {
     /// <summary>
-    /// Parses a number into the double Screenplay reads and reprints, when that is exactly the written number.
-    /// </summary>
-    /// <param name="scalar">The invariant number text.</param>
-    /// <param name="number">The number as Screenplay represents it.</param>
-    /// <returns>True when the written number is exactly what Screenplay reprints.</returns>
-    public static bool TryParseNumber(string? scalar, out double number)
-    {
-        number = 0;
-        if (!TryNormalize(scalar, out var written, out var isZero) ||
-            !double.TryParse(written, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) ||
-            (isZero && scalar![0] == '-'))
-        {
-            return false;
-        }
-
-        if (!TryNormalize(parsed.ToString("R", CultureInfo.InvariantCulture), out var reprinted, out _) ||
-            !string.Equals(written, reprinted, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        number = parsed;
-        return true;
-    }
-
-    /// <summary>
     /// Gets the Screenplay literal value of a validated event source.
     /// </summary>
     /// <param name="source">The event source.</param>
     /// <returns>The literal value.</returns>
     public static object? LiteralValue(SpecificationEventSource source) => source.Kind switch
     {
-        SpecificationValueKind.Number => TryParseNumber(source.Scalar, out var number) ? number : null,
+        SpecificationValueKind.Number => SpecificationNumber.TryParse(source.Scalar, out var number) ? number : null,
         SpecificationValueKind.Boolean => string.Equals(source.Scalar, "true", StringComparison.Ordinal),
         _ => source.Scalar
     };
@@ -62,7 +35,7 @@ internal sealed partial class SpecificationEventSourceBinding(
     public static bool IsRepresentable(SpecificationEventSource source) => source.Kind switch
     {
         SpecificationValueKind.Text => source.Scalar?.Any(char.IsControl) == false && IsWellFormed(source.Scalar),
-        SpecificationValueKind.Number => TryParseNumber(source.Scalar, out _),
+        SpecificationValueKind.Number => SpecificationNumber.TryParse(source.Scalar, out _),
         SpecificationValueKind.Boolean =>
             string.Equals(source.Scalar, "true", StringComparison.Ordinal) ||
             string.Equals(source.Scalar, "false", StringComparison.Ordinal),
@@ -101,30 +74,6 @@ internal sealed partial class SpecificationEventSourceBinding(
         }
     }
 
-    // Lexically normalizes a plain decimal (optional sign, digits, optional fraction) by dropping a plus sign,
-    // leading zeros, a trailing point and trailing fractional zeros. Anything else, such as an exponent or whitespace, is refused.
-    static bool TryNormalize(string? text, out string normalized, out bool isZero)
-    {
-        normalized = string.Empty;
-        isZero = false;
-        var match = text is null ? null : NumberPattern().Match(text);
-        if (match is not { Success: true })
-        {
-            return false;
-        }
-
-        var integer = match.Groups["integer"].Value.TrimStart('0');
-        var fraction = match.Groups["fraction"].Value.TrimEnd('0');
-        integer = integer.Length == 0 ? "0" : integer;
-        isZero = integer == "0" && fraction.Length == 0;
-        var sign = match.Groups["sign"].Value == "-" && !isZero ? "-" : string.Empty;
-        normalized = fraction.Length == 0 ? $"{sign}{integer}" : $"{sign}{integer}.{fraction}";
-        return true;
-    }
-
-    [GeneratedRegex(@"^(?<sign>[+-]?)(?<integer>[0-9]+)(\.(?<fraction>[0-9]*))?$", RegexOptions.CultureInvariant, 1000)]
-    private static partial Regex NumberPattern();
-
     [GeneratedRegex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", RegexOptions.CultureInvariant, 1000)]
     private static partial Regex CanonicalUuid();
 
@@ -135,7 +84,7 @@ internal sealed partial class SpecificationEventSourceBinding(
         GenerationPrimitiveKind.Boolean => source.Kind == SpecificationValueKind.Boolean,
         GenerationPrimitiveKind.Number => source.Kind == SpecificationValueKind.Number,
         GenerationPrimitiveKind.WholeNumber => source.Kind == SpecificationValueKind.Number &&
-            TryParseNumber(source.Scalar, out var number) &&
+            SpecificationNumber.TryParse(source.Scalar, out var number) &&
             number == Math.Truncate(number),
         _ => false
     };

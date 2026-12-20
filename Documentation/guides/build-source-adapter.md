@@ -471,6 +471,12 @@ Pass a `roleFor` callback to `DotNetTypeUseFacts.Emit(...)` only when source-fra
 
 Set `SpecificationStepDefinition.EventSource` when a scenario step occurs on a known event-source identity, instead of adding it as a payload value. The step lowers to Screenplay's `for <value>` on a Given event, When command, or Then event. Use a `Text`, `Number`, or `Boolean` kind with its invariant scalar; keep the evidence on the step fact. Numbers must round-trip exactly through Screenplay's number representation (`42.0` lowers as `42`; values that lose precision are rejected). The source must also bind to the event-source identity type: the command's single identifier property, or for events the identifier of the commands that produce them, with a compatible type. Only Screenplay primitive identifier types (`String`, `Uuid` in lowercase hyphenated form, `Int`, `Decimal`, `Bool`) are accepted; concept-typed or other named identifiers are rejected, because whether they are emitted is only known during lowering. Numbers must also be written in their canonical form (no exponent, no precision loss). Any other phase, step kind, value kind, a missing scalar, or an unbindable source reports `GEN0100` (`UnsupportedSpecificationEventSource`) and omits the scenario. The property is optional: steps without it keep their existing identity, and the same step with a different source conflicts (`GEN0034`).
 
+### Emit numeric specification step values
+
+Set `SpecificationValueDefinition.Scalar` to an invariant plain decimal string for a `Number` value. Screenplay reads number literals as `double`, so generation admits a number only when its digits match Screenplay's round-trip spelling after removing a leading plus sign, leading zeros, trailing fractional zeros, and a trailing decimal point. For example, `42.0` lowers as `42` and `1.50` as `1.5`; `9007199254740993`, exponents, whitespace, and negative zero are rejected.
+
+A number that fails this check reports `GEN0104` (`UnsupportedSpecificationValue`) at the value's source range and omits the whole scenario. This check also applies to numeric children of collection and composite values; it does not add syntax support for those structured values.
+
 ### Derive facts from one fixed admitted snapshot
 
 `GenerationFactDerivation.Derive(...)` runs the closed built-in rule set once over `AdapterRunSnapshot.Facts`. Every rule sees the same deeply frozen base array. A rule never consumes another rule's output, inspects adapter registrations or instances, or reopens source-language state.

@@ -29,7 +29,7 @@ internal static class SpecificationAdmission
                 .Where(placement => !placement.IsConflicted)
                 .ToDictionary(placement => Structural.ArtifactKey(placement.Artifact), StringComparer.Ordinal),
             facts.Steps.ToDictionary(step => Structural.SpecificationStepKey(step.Key), StringComparer.Ordinal),
-            new SpecificationValueAdmission(facts.Values),
+            new SpecificationValueAdmission(facts.Values, diagnostics),
             new SpecificationEventSourceBinding(resolvedArtifacts, relationships),
             diagnostics);
         var admitted = new List<AdmittedSpecificationScenario>();

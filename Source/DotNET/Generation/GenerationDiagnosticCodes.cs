@@ -377,4 +377,7 @@ public static class GenerationDiagnosticCodes
 
     /// <summary>An adapter attempted to emit a centrally derived validator application.</summary>
     public const string AdapterEmittedValidatorApplication = "GEN0103";
+
+    /// <summary>A specification value cannot be represented exactly in Screenplay.</summary>
+    public const string UnsupportedSpecificationValue = "GEN0104";
 }

@@ -66,15 +66,17 @@ static class SpecificationValueOperandAdmission
         definition.Kind switch
         {
             SpecificationValueKind.Text when definition.Scalar is null => "Text values require a scalar operand",
-            SpecificationValueKind.Number when !IsInvariantDecimal(definition.Scalar) =>
+            SpecificationValueKind.Number when !IsInvariantNumber(definition.Scalar) =>
                 "Number values require a valid invariant decimal scalar operand",
             SpecificationValueKind.Boolean when !IsLowercaseBoolean(definition.Scalar) =>
                 "Boolean values require the lowercase scalar 'true' or 'false'",
             _ => null
         };
 
-    static bool IsInvariantDecimal(string? scalar) =>
-        decimal.TryParse(scalar, NumberStyles.Number, CultureInfo.InvariantCulture, out _);
+    // Check the operand shape, not its range or precision. The digit check excludes NaN and Infinity.
+    static bool IsInvariantNumber(string? scalar) =>
+        scalar?.Any(char.IsAsciiDigit) == true &&
+        double.TryParse(scalar, NumberStyles.Number | NumberStyles.AllowExponent, CultureInfo.InvariantCulture, out _);
 
     static bool IsLowercaseBoolean(string? scalar) =>
         string.Equals(scalar, "true", StringComparison.Ordinal) ||
