@@ -41,8 +41,8 @@ static class BackendScopeFactReferences
 
     static IEnumerable<BackendScopeKey?> TypeUseScopes(GenerationFact fact) => fact switch
     {
-        ArtifactMemberTypeUseFact typeUse => TypeScopes(typeUse.Definition.Type).Prepend(typeUse.Definition.Member.Artifact.Scope),
-        TypeUseCompatibilityProjectionFact projection => TypeScopes(projection.Definition?.Type),
+        ArtifactMemberTypeUseFact typeUse => BackendScopeObservationReferences.TypeScopes(typeUse.Definition.Type).Prepend(typeUse.Definition.Member.Artifact.Scope),
+        TypeUseCompatibilityProjectionFact projection => BackendScopeObservationReferences.TypeScopes(projection.Definition?.Type),
         TypeUseBindingFact binding => [binding.Definition.Member.Artifact.Scope, binding.Definition.Target.Scope],
         RelationshipFact relationship => [relationship.Definition.Key.SourceScope, relationship.Definition.Key.TargetScope],
         _ => UsageScopes(fact)
@@ -52,43 +52,6 @@ static class BackendScopeFactReferences
     {
         ArtifactUsageDeclarationFact declaration => [declaration.Definition.Artifact.Scope],
         EntryPointFact entry => [entry.Definition.Artifact.Scope],
-        _ => DiagnosticScopes(fact)
-    };
-
-    static IEnumerable<BackendScopeKey?> DiagnosticScopes(GenerationFact fact) => fact switch
-    {
-        MethodDiagnosticProjectionFact projection => [projection.Definition.Scope],
-        OccurrenceOmissionDiagnosticFact candidate => [candidate.Definition?.Occurrence?.Scope],
-        _ => ObservationScopes(fact)
-    };
-
-    static IEnumerable<BackendScopeKey?> ObservationScopes(GenerationFact fact) => fact switch
-    {
-        MethodExecutionClassificationFact classification => [classification.Definition.Scope],
-        MethodFactSupportFact support => support.Definition.Alternatives.Select(alternative => alternative.Scope),
-        ArtifactMemberRoleSelectionFact selection => [selection.Definition?.Artifact?.Scope],
-        _ => InputScopes(fact)
-    };
-
-    static IEnumerable<BackendScopeKey?> InputScopes(GenerationFact fact) => fact switch
-    {
-        DeclarationInputMemberTargetOmittedFact omission => [omission.Definition.Member.Scope],
-        DeclarationInputMemberDeclarationFact member => [member.Definition.Member.Scope],
-        DeclarationInputMemberTypeUseFact typeUse => TypeScopes(typeUse.Definition.Type).Prepend(typeUse.Definition.Member.Scope),
-        EntryPointInputTransferFact transfer => [transfer.Definition.Artifact.Scope],
-        MethodDeclarationExecutionFact execution => [execution.Definition?.SourceScope, execution.Definition?.TargetScope],
-        _ => ExecutionScopes(fact)
-    };
-
-    static IEnumerable<BackendScopeKey?> TypeScopes(TypeUseDefinition? type) =>
-        (type?.Nodes ?? []).Select(node => node?.Scope).Prepend(type?.ObservedScope);
-
-    static IEnumerable<BackendScopeKey?> ExecutionScopes(GenerationFact fact) => fact switch
-    {
-        MethodArtifactUsageFact usage => [usage.Definition.SourceScope, usage.Definition.TargetScope],
-        SpecificationScenarioFact scenario => [scenario.Definition.TargetArtifact.Scope],
-        SpecificationStepFact step => [step.Definition.Artifact?.Scope],
-        SpecificationValueFact value => [value.Definition.Type?.Scope],
-        _ => [Owner(fact)?.Scope]
+        _ => BackendScopeObservationReferences.DiagnosticScopes(fact)
     };
 }

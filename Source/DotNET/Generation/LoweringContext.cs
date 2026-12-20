@@ -18,14 +18,16 @@ internal sealed record PlacedArtifact(
     SourceRange? Source);
 
 /// <summary>
-/// Provides the resolved relationships, artifact names and concept names the lowering steps share.
+/// Provides the resolved relationships, artifact, concept and composite type names the lowering steps share.
 /// </summary>
 /// <param name="graph">The resolved application graph.</param>
 /// <param name="conceptNames">The emitted concept names by source subject.</param>
+/// <param name="compositeNames">The emitted composite names by source subject.</param>
 /// <param name="sink">The sink collecting diagnostics and coverage.</param>
 internal sealed class LoweringContext(
     ResolvedApplicationGraph graph,
     IReadOnlyDictionary<string, string> conceptNames,
+    IReadOnlyDictionary<string, string> compositeNames,
     LoweringSink sink)
 {
     readonly IReadOnlyList<RelationshipDefinition> _relationships =
@@ -55,13 +57,22 @@ internal sealed class LoweringContext(
     public string? ArtifactName(SubjectId subject, ArtifactKind kind, BackendScopeKey? scope = null) =>
         _artifacts.FirstOrDefault(_ => _.Key.Subject == subject && _.Key.Kind == kind && _.Key.Scope == scope)?.Name;
 
-    public string TypeName(TypeReferenceDefinition type) =>
-        type.Subject is not null &&
-        type.Scope is null &&
-        type.TargetArtifactKind is null or ArtifactKind.Concept &&
-        conceptNames.TryGetValue(type.Subject.Value, out var conceptName)
-            ? conceptName
+    public string TypeName(TypeReferenceDefinition type)
+    {
+        if (type.Subject is not { } subject || type.Scope is not null)
+        {
+            return type.Name;
+        }
+
+        if (type.TargetArtifactKind is null or ArtifactKind.Concept && conceptNames.TryGetValue(subject.Value, out var conceptName))
+        {
+            return conceptName;
+        }
+
+        return type.TargetArtifactKind is null or ArtifactKind.CompositeType && compositeNames.TryGetValue(subject.Value, out var compositeName)
+            ? compositeName
             : type.Name;
+    }
 
     public SpecificationSyntax[] SpecificationsFor(ArtifactPlacement placement) =>
         SpecificationSyntaxLowerer.Lower(

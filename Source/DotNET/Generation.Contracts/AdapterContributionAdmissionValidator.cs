@@ -1,8 +1,6 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-using System.Text;
-
 namespace Cratis.Screenplay.Generation;
 
 static class AdapterContributionAdmissionValidator
@@ -34,25 +32,21 @@ static class AdapterContributionAdmissionValidator
         var factIds = input.Facts.Select(fact => fact.Id.Value).ToHashSet(StringComparer.Ordinal);
         for (var index = 0; index < input.Diagnostics.Length; index++)
         {
-            ValidateDiagnostic(
-                input.Descriptor.Identity.Id,
-                factIds,
+            ContributionDiagnosticAdmission.Validate(
+                (input.Descriptor.Identity.Id, factIds, sourceAuthorityValidator),
                 input.Diagnostics[index],
                 index,
-                sourceAuthorityValidator,
                 context);
         }
     }
 
     public static void ValidateSource(
-        SourceRange source,
-        string path,
-        FactId? fact,
-        SubjectId? subject,
+        SourceReference reference,
         ISourceAuthorityValidator? sourceAuthorityValidator,
         AdapterContributionAdmissionContext context)
     {
-        if (!IsValidSourceRange(source))
+        var (source, path, fact, subject) = reference;
+        if (!SourcePathRules.IsValidSourceRange(source))
         {
             context.Add(
                 AdapterContributionAdmissionDiagnosticCode.InvalidSourceRange,
@@ -93,7 +87,7 @@ static class AdapterContributionAdmissionValidator
         AdapterContributionAdmissionContext context)
     {
         var value = subject.Value;
-        if (!IsStableAbsoluteUri(value))
+        if (!SubjectUriRules.IsStableAbsoluteUri(subject))
         {
             context.Add(
                 AdapterContributionAdmissionDiagnosticCode.InvalidSubject,
@@ -107,10 +101,10 @@ static class AdapterContributionAdmissionValidator
     public static void ValidateRequiredText(
         string? value,
         string path,
-        FactId fact,
-        SubjectId subject,
+        (FactId Fact, SubjectId Subject) owner,
         AdapterContributionAdmissionContext context)
     {
+        var (fact, subject) = owner;
         if (!AdapterContributionText.IsRequired(value))
         {
             context.Add(
@@ -140,11 +134,11 @@ static class AdapterContributionAdmissionValidator
     public static void ValidateType(
         TypeReferenceDefinition type,
         string path,
-        FactId fact,
-        SubjectId subject,
+        (FactId Fact, SubjectId Subject) owner,
         AdapterContributionAdmissionContext context)
     {
-        ValidateRequiredText(type.Name, $"{path}.Name", fact, subject, context);
+        var (fact, subject) = owner;
+        ValidateRequiredText(type.Name, $"{path}.Name", owner, context);
         BackendScopeFactAdmissionValidator.ValidateKey(type.Scope, $"{path}.Scope", (fact, subject), context);
         if (type.Scope is not null && type.Subject is null)
         {
@@ -202,14 +196,7 @@ static class AdapterContributionAdmissionValidator
     internal static void ValidateMethodDiagnostic(
         (string AdapterId, HashSet<string> FactIds, ISourceAuthorityValidator? Authority) owner,
         GenerationDiagnostic diagnostic,
-        AdapterContributionAdmissionContext context) => ValidateDiagnostic(owner.AdapterId, owner.FactIds, diagnostic, 0, owner.Authority, context);
-
-    static bool IsStableAbsoluteUri(string value) =>
-        AdapterContributionText.IsNormalized(value, false) &&
-        !value.Contains('\\') &&
-        Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
-        !string.IsNullOrWhiteSpace(uri.Scheme) &&
-        !HasAuthoredDotPathSegment(value);
+        AdapterContributionAdmissionContext context) => ContributionDiagnosticAdmission.Validate(owner, diagnostic, 0, context);
 
     static void ValidateDescriptorIdentity(
         AdapterDescriptor descriptor,
@@ -265,8 +252,7 @@ static class AdapterContributionAdmissionValidator
         AdapterContributionAdmissionContext context)
     {
         var range = descriptor.CompatibleGenerationVersions;
-        if (range.MinimumInclusive is null ||
-            (range.MaximumExclusive is not null && range.MaximumExclusive <= range.MinimumInclusive))
+        if (IsInvalidVersionRange(range))
         {
             context.Add(
                 AdapterContributionAdmissionDiagnosticCode.InvalidGenerationVersionRange,
@@ -274,6 +260,12 @@ static class AdapterContributionAdmissionValidator
                 "Descriptor.CompatibleGenerationVersions must have a minimum and an optional greater exclusive maximum");
         }
     }
+
+    static bool IsInvalidVersionRange(GenerationVersionRange range) =>
+        range.MinimumInclusive is null || IsEmptyRange(range);
+
+    static bool IsEmptyRange(GenerationVersionRange range) =>
+        range.MaximumExclusive is not null && range.MaximumExclusive <= range.MinimumInclusive;
 
     static void ValidateProducer(
         FrozenAdapterContributionInput input,
@@ -336,17 +328,14 @@ static class AdapterContributionAdmissionValidator
         if (fact.Evidence.Source is not null)
         {
             ValidateSource(
-                fact.Evidence.Source,
-                $"{factPath}.Evidence.Source",
-                fact.Id,
-                fact.Subject,
+                new SourceReference(fact.Evidence.Source, $"{factPath}.Evidence.Source", fact.Id, fact.Subject),
                 sourceAuthorityValidator,
                 context);
         }
 
         MixedSliceFallbackAdmission.Validate(fact, factPath, sourceAuthorityValidator, context);
         MixedSliceFallbackAdmission.ValidateCapability(fact, descriptor, factPath, context);
-        var capability = CapabilityFor(fact);
+        var capability = GenerationFactCapabilityMap.For(fact);
         if (!descriptor.EmittedFactCapabilities.Contains(capability))
         {
             context.Add(
@@ -390,307 +379,6 @@ static class AdapterContributionAdmissionValidator
         }
     }
 
-    static void ValidateDiagnostic(
-        string adapterId,
-        HashSet<string> admittedFactIds,
-        GenerationDiagnostic diagnostic,
-        int index,
-        ISourceAuthorityValidator? sourceAuthorityValidator,
-        AdapterContributionAdmissionContext context)
-    {
-        var path = $"Contribution.Diagnostics[{index}]";
-        if (diagnostic.Lineage is not null)
-        {
-            context.Add(AdapterContributionAdmissionDiagnosticCode.InvalidContributionDiagnostic, $"{path}.Lineage", "Diagnostic lineage is engine-owned");
-        }
-        if (!AdapterContributionText.IsRequired(diagnostic.Code))
-        {
-            context.Add(
-                AdapterContributionAdmissionDiagnosticCode.InvalidContributionDiagnostic,
-                $"{path}.Code",
-                "Contribution diagnostic code is required");
-        }
-
-        if (!AdapterContributionText.IsRequired(diagnostic.Message))
-        {
-            context.Add(
-                AdapterContributionAdmissionDiagnosticCode.InvalidContributionDiagnostic,
-                $"{path}.Message",
-                "Contribution diagnostic message is required");
-        }
-
-        context.Enum(diagnostic.Severity, GenerationDiagnosticSeverity.Unknown, $"{path}.Severity");
-        if (diagnostic.Outcome is { } outcome && !Enum.IsDefined(outcome))
-        {
-            context.Add(
-                AdapterContributionAdmissionDiagnosticCode.UndefinedEnumValue,
-                $"{path}.Outcome",
-                $"{path}.Outcome contains undefined {nameof(GenerationDiagnosticOutcome)} value '{(int)outcome}'");
-        }
-
-        ValidateLinkedFacts(adapterId, admittedFactIds, diagnostic, path, context);
-
-        if (diagnostic.Subject is not null)
-        {
-            ValidateSubject(diagnostic.Subject, $"{path}.Subject", null, context);
-        }
-
-        if (diagnostic.Source is not null)
-        {
-            ValidateSource(diagnostic.Source, $"{path}.Source", null, diagnostic.Subject, sourceAuthorityValidator, context);
-        }
-    }
-
-    static void ValidateLinkedFacts(
-        string adapterId,
-        HashSet<string> admittedFactIds,
-        GenerationDiagnostic diagnostic,
-        string path,
-        AdapterContributionAdmissionContext context)
-    {
-        HashSet<string> linkedFactIds = [with(StringComparer.Ordinal)];
-        var factPrefix = $"{adapterId}:";
-        for (var factIndex = 0; factIndex < diagnostic.Facts.Length; factIndex++)
-        {
-            var linkedFact = diagnostic.Facts[factIndex];
-            var factPath = $"{path}.Facts[{factIndex}]";
-            if (!IsScopedFactIdentity(linkedFact.Value, factPrefix))
-            {
-                context.Add(
-                    AdapterContributionAdmissionDiagnosticCode.InvalidContributionDiagnostic,
-                    factPath,
-                    $"Contribution diagnostic fact identity '{linkedFact.Value}' must be normalized and scoped beneath producer '{adapterId}:'");
-            }
-            else if (!admittedFactIds.Contains(linkedFact.Value))
-            {
-                context.Add(
-                    AdapterContributionAdmissionDiagnosticCode.InvalidContributionDiagnostic,
-                    factPath,
-                    $"Contribution diagnostic references fact '{linkedFact.Value}' that is not part of the contribution");
-            }
-
-            if (!linkedFactIds.Add(linkedFact.Value))
-            {
-                context.Add(
-                    AdapterContributionAdmissionDiagnosticCode.InvalidContributionDiagnostic,
-                    factPath,
-                    $"Contribution diagnostic references fact '{linkedFact.Value}' more than once");
-            }
-        }
-    }
-
-    static bool IsScopedFactIdentity(string value, string factPrefix) =>
-        AdapterContributionText.IsNormalized(value, false) &&
-        value.Length != factPrefix.Length &&
-        value.StartsWith(factPrefix, StringComparison.Ordinal);
-
-    static bool IsValidSourceRange(SourceRange source) =>
-        IsPortableRelativePath(source.Path) &&
-        HasPositiveCoordinates(source) &&
-        IsOrdered(source) &&
-        (source.FileIdentity is null || IsFileIdentity(source.FileIdentity));
-
-    static bool HasPositiveCoordinates(SourceRange source) =>
-        source.StartLine >= 1 &&
-        source.StartColumn >= 1 &&
-        source.EndLine >= 1 &&
-        source.EndColumn >= 1;
-
-    static bool IsOrdered(SourceRange source) =>
-        source.EndLine > source.StartLine ||
-        (source.EndLine == source.StartLine && source.EndColumn >= source.StartColumn);
-
     static bool IsIdentityPart(string? value) =>
         AdapterContributionText.IsNormalized(value, false);
-
-    static bool IsNormalizedPath(string? value)
-    {
-        if (!AdapterContributionText.IsNormalized(value, true))
-        {
-            return false;
-        }
-
-        var normalizedPath = value!;
-        try
-        {
-            return string.Equals(normalizedPath, normalizedPath.Normalize(NormalizationForm.FormC), StringComparison.Ordinal);
-        }
-        catch (ArgumentException)
-        {
-            return false;
-        }
-    }
-
-    static bool IsFileIdentity(SourceFileIdentity identity) =>
-        AdapterContributionText.IsNormalized(identity.Project, true) &&
-        IsPortableRelativePath(identity.Path);
-
-    static bool IsPortableRelativePath(string? value)
-    {
-        if (!IsNormalizedPath(value))
-        {
-            return false;
-        }
-
-        var path = value!;
-        if (path[0] == '/' ||
-            path.Contains('\\') ||
-            IsDriveRooted(path))
-        {
-            return false;
-        }
-
-        var segments = path.Split('/');
-        for (var index = 0; index < segments.Length; index++)
-        {
-            if (!IsPortableSegment(segments[index], index == 0))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    static bool IsPortableSegment(string segment, bool isFirst)
-    {
-        if (string.IsNullOrEmpty(segment) || !TryDecodeSegment(segment, out var decoded))
-        {
-            return false;
-        }
-
-        return !IsDotSegmentText(decoded) &&
-               !decoded.Contains('/') &&
-               !decoded.Contains('\\') &&
-               !(isFirst && IsDriveRooted(decoded));
-    }
-
-    static bool IsDotSegmentText(string decoded) =>
-        string.Equals(decoded, ".", StringComparison.Ordinal) || string.Equals(decoded, "..", StringComparison.Ordinal);
-
-    static bool TryDecodeSegment(string segment, out string decoded)
-    {
-        decoded = segment;
-        try
-        {
-            while (true)
-            {
-                var unescaped = Uri.UnescapeDataString(decoded);
-                if (string.Equals(unescaped, decoded, StringComparison.Ordinal))
-                {
-                    return true;
-                }
-
-                decoded = unescaped;
-            }
-        }
-        catch (UriFormatException)
-        {
-            return false;
-        }
-    }
-
-    static bool IsDriveRooted(string path) =>
-        path.Length >= 2 && char.IsAsciiLetter(path[0]) && path[1] == ':';
-
-    static bool HasAuthoredDotPathSegment(string value)
-    {
-        var schemeSeparator = value.IndexOf(':', StringComparison.Ordinal);
-        var pathStart = schemeSeparator + 1;
-        if (value.AsSpan(pathStart).StartsWith("//", StringComparison.Ordinal))
-        {
-            pathStart = value.IndexOf('/', pathStart + 2);
-            if (pathStart < 0)
-            {
-                return false;
-            }
-        }
-
-        var pathEnd = value.IndexOfAny(['?', '#'], pathStart);
-        var path = pathEnd < 0 ? value[pathStart..] : value[pathStart..pathEnd];
-        return path.Split('/').Any(IsDotSegment);
-    }
-
-    static bool IsDotSegment(string segment)
-    {
-        var unescaped = Uri.UnescapeDataString(segment);
-        return string.Equals(unescaped, ".", StringComparison.Ordinal) || string.Equals(unescaped, "..", StringComparison.Ordinal);
-    }
-
-    static GenerationFactCapability CapabilityFor(GenerationFact fact) => fact switch
-    {
-        ArtifactFact => GenerationFactCapability.Artifact,
-        ArtifactPlacementFact => GenerationFactCapability.ArtifactPlacement,
-        ArtifactSourcePlacementCandidateFact => GenerationFactCapability.ArtifactSourcePlacementCandidate,
-        RelationshipFact => GenerationFactCapability.Relationship,
-        _ => ConceptCapability(fact)
-    };
-
-    static GenerationFactCapability ConceptCapability(GenerationFact fact) => fact switch
-    {
-        ConceptRepresentationFact => GenerationFactCapability.ConceptRepresentation,
-        ConceptAttributeFact => GenerationFactCapability.ConceptAttribute,
-        ConceptValidationRuleFact => GenerationFactCapability.ConceptValidationRule,
-        _ => SpecificationCapability(fact)
-    };
-
-    static GenerationFactCapability SpecificationCapability(GenerationFact fact) => fact switch
-    {
-        SpecificationScenarioFact => GenerationFactCapability.SpecificationScenario,
-        SpecificationStepFact => GenerationFactCapability.SpecificationStep,
-        SpecificationValueFact => GenerationFactCapability.SpecificationValue,
-        _ => GranularCapability(fact)
-    };
-
-    static GenerationFactCapability GranularCapability(GenerationFact fact) => fact switch
-    {
-        ArtifactDeclarationFact => GenerationFactCapability.ArtifactDeclaration,
-        ArtifactMemberDeclarationFact => GenerationFactCapability.ArtifactMemberDeclaration,
-        ArtifactMemberTypeUseFact => GenerationFactCapability.ArtifactMemberTypeUse,
-        TypeUseBindingFact => GenerationFactCapability.TypeUseBinding,
-        ArtifactMemberRoleFact => GenerationFactCapability.ArtifactMemberRole,
-        _ => TypeUseOmissionCapability(fact)
-    };
-
-    static GenerationFactCapability TypeUseOmissionCapability(GenerationFact fact) => fact switch
-    {
-        MethodDiagnosticProjectionFact => GenerationFactCapability.MethodDiagnosticProjection,
-        OccurrenceOmissionDiagnosticFact => GenerationFactCapability.OccurrenceOmissionDiagnostic,
-        TypeUseTargetOmittedFact => GenerationFactCapability.TypeUseTargetOmitted,
-        TypeUseBindingPolicyFact => GenerationFactCapability.TypeUseBindingPolicy,
-        DeclarationInputMemberTargetOmittedFact => GenerationFactCapability.DeclarationInputMemberTargetOmitted,
-        _ => ProjectionCapability(fact)
-    };
-
-    static GenerationFactCapability ProjectionCapability(GenerationFact fact) => fact switch
-    {
-        TypeUseCompatibilityProjectionFact => GenerationFactCapability.TypeUseCompatibilityProjection,
-        ArtifactMemberRoleSelectionFact => GenerationFactCapability.ArtifactMemberRoleSelection,
-        _ => UsageCapability(fact)
-    };
-
-    static GenerationFactCapability UsageCapability(GenerationFact fact) => fact switch
-    {
-        ArtifactUsageDeclarationFact => GenerationFactCapability.ArtifactUsageDeclaration,
-        MethodArtifactUsageFact => GenerationFactCapability.MethodArtifactUsage,
-        EntryPointFact => GenerationFactCapability.EntryPoint,
-        BackendScopeFact => GenerationFactCapability.BackendScope,
-        _ => ObservationCapability(fact)
-    };
-
-    static GenerationFactCapability ObservationCapability(GenerationFact fact) => fact switch
-    {
-        MethodExecutionClassificationFact => GenerationFactCapability.MethodExecutionClassification,
-        MethodFactSupportFact => GenerationFactCapability.MethodFactSupport,
-        _ => InputObservationCapability(fact)
-    };
-
-    static GenerationFactCapability InputObservationCapability(GenerationFact fact) => fact switch
-    {
-        DeclarationInputMemberDeclarationFact => GenerationFactCapability.DeclarationInputMemberDeclaration,
-        DeclarationInputMemberTypeUseFact => GenerationFactCapability.DeclarationInputMemberTypeUse,
-        EntryPointInputTransferFact => GenerationFactCapability.EntryPointInputTransfer,
-        MethodDeclarationExecutionFact => GenerationFactCapability.MethodDeclarationExecution,
-        _ => GenerationFactCapability.Unknown
-    };
 }

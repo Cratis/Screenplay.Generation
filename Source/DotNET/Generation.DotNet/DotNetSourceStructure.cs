@@ -217,7 +217,7 @@ public static class DotNetSourceStructureResolver
         }
 
         string[] featureRoot = [];
-        if (policy.FeatureRoot is not null && !TryNormalizeRelativePath(policy.FeatureRoot, out featureRoot))
+        if (policy.FeatureRoot is not null && !DotNetSourceNames.TryNormalizeRelativePath(policy.FeatureRoot, out featureRoot))
         {
             return Failed(
                 structure,
@@ -241,7 +241,7 @@ public static class DotNetSourceStructureResolver
         }
 
         var folderPlacement = folderPlacements.SingleOrDefault();
-        if (!TryNamespaceSegments(structure.Namespace, out var declaredNamespaceSegments))
+        if (!DotNetSourceNames.TryNamespaceSegments(structure.Namespace, out var declaredNamespaceSegments))
         {
             return Failed(
                 structure,
@@ -286,7 +286,7 @@ public static class DotNetSourceStructureResolver
     static bool IsSupportedPolicy(DotNetSourceStructurePolicy policy) =>
         policy.Version == 1 &&
         policy.NamespaceSegmentsToSkip >= 0 &&
-        (policy.Module is null || IsName(policy.Module));
+        (policy.Module is null || DotNetSourceNames.IsName(policy.Module));
 
     static bool IsSupportedSliceKind(GenerationSliceKind sliceKind) =>
         sliceKind is GenerationSliceKind.StateChange or
@@ -303,7 +303,7 @@ public static class DotNetSourceStructureResolver
         List<ArtifactPlacement> folderPlacements = [];
         foreach (var path in structure.ProjectRelativePaths.Order(StringComparer.Ordinal))
         {
-            if (!TryNormalizeRelativePath(path, out var sourceSegments))
+            if (!DotNetSourceNames.TryNormalizeRelativePath(path, out var sourceSegments))
             {
                 return new(
                     Failed(
@@ -404,7 +404,7 @@ public static class DotNetSourceStructureResolver
         GenerationSliceKind sliceKind,
         string? configuredModule)
     {
-        var segments = sourceSegments.Where(IsName).ToArray();
+        var segments = sourceSegments.Where(DotNetSourceNames.IsName).ToArray();
         if (segments.Length != sourceSegments.Length)
         {
             return null;
@@ -429,77 +429,6 @@ public static class DotNetSourceStructureResolver
         SliceKind = sliceKind
     };
 
-    static bool TryNormalizeRelativePath(string value, out string[] segments)
-    {
-        segments = [];
-        if (!TryNormalize(value, out var normalized))
-        {
-            return false;
-        }
-
-        var folded = normalized.Replace('\\', '/');
-        if (IsUnusablePath(folded))
-        {
-            return false;
-        }
-
-        var parts = folded.Split('/').Where(part => !string.IsNullOrEmpty(part) && part != ".").ToArray();
-        if (parts.Length == 0 || !parts.All(IsName))
-        {
-            return false;
-        }
-
-        segments = parts;
-        return true;
-    }
-
-    static bool TryNormalize(string value, out string normalized)
-    {
-        normalized = string.Empty;
-        try
-        {
-            normalized = value.Normalize();
-            return true;
-        }
-        catch (ArgumentException)
-        {
-            return false;
-        }
-    }
-
-    static bool IsUnusablePath(string normalized) =>
-        string.IsNullOrWhiteSpace(normalized) ||
-        normalized.Any(char.IsControl) ||
-        normalized[0] == '/' ||
-        (normalized.Length >= 2 && char.IsLetter(normalized[0]) && normalized[1] == ':');
-
-    static bool TryNamespaceSegments(string value, out string[] segments)
-    {
-        segments = [];
-        if (!TryNormalize(value, out var normalized))
-        {
-            return false;
-        }
-
-        if (string.IsNullOrEmpty(normalized))
-        {
-            return true;
-        }
-
-        if (normalized.Any(char.IsControl) || HasEmptyDottedSegment(normalized))
-        {
-            return false;
-        }
-
-        segments = normalized.Split('.');
-        return segments.All(IsName);
-    }
-
-    static bool HasEmptyDottedSegment(string normalized) =>
-        normalized[0] == '.' ||
-        normalized[^1] == '.' ||
-        normalized.Contains("..", StringComparison.Ordinal);
-
     static bool StartsWith(string[] source, string[] prefix) =>
         source.Length >= prefix.Length &&
         source.Take(prefix.Length).SequenceEqual(prefix, StringComparer.Ordinal);
@@ -509,12 +438,6 @@ public static class DotNetSourceStructureResolver
         first.Features.SequenceEqual(second.Features, StringComparer.Ordinal) &&
         string.Equals(first.Slice, second.Slice, StringComparison.Ordinal) &&
         first.SliceKind == second.SliceKind;
-
-    static bool IsName(string value) =>
-        !string.IsNullOrWhiteSpace(value) &&
-        string.Equals(value, value.Trim(), StringComparison.Ordinal) &&
-        !value.Any(char.IsControl) &&
-        value is not "." and not "..";
 
     static string Describe(ArtifactPlacement placement) =>
         string.Join('/', new[] { placement.Module }.Concat(placement.Features).Append(placement.Slice));

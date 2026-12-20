@@ -1,8 +1,6 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-using System.Globalization;
-
 namespace Cratis.Screenplay.Generation;
 
 static class SpecificationFactAdmissionValidator
@@ -26,8 +24,7 @@ static class SpecificationFactAdmissionValidator
         AdapterContributionAdmissionValidator.ValidateRequiredText(
             definition.Name,
             $"{path}.Definition.Name",
-            fact.Id,
-            fact.Subject,
+            (fact.Id, fact.Subject),
             context);
         AdapterContributionAdmissionValidator.ValidateArtifactKey(
             definition.TargetArtifact,
@@ -109,12 +106,11 @@ static class SpecificationFactAdmissionValidator
             AdapterContributionAdmissionValidator.ValidateType(
                 definition.Type,
                 $"{path}.Definition.Type",
-                fact.Id,
-                fact.Subject,
+                (fact.Id, fact.Subject),
                 context);
         }
 
-        ValidateValueOperand(fact, path, context);
+        SpecificationValueOperandAdmission.Validate(fact, path, context);
         for (var index = 0; index < definition.Children.Count; index++)
         {
             var child = definition.Children[index];
@@ -229,81 +225,6 @@ static class SpecificationFactAdmissionValidator
             _ => false
         };
 
-    static void ValidateValueOperand(
-        SpecificationValueFact fact,
-        string path,
-        AdapterContributionAdmissionContext context)
-    {
-        var definition = fact.Definition;
-        switch (definition.Kind)
-        {
-            case SpecificationValueKind.Null:
-                if (definition.Scalar is not null || definition.Children.Count > 0)
-                {
-                    InvalidOperand(fact, $"{path}.Definition", "Null values cannot carry scalar or child operands", context);
-                }
-                break;
-            case SpecificationValueKind.Text:
-                ValidateScalarValue(
-                    fact,
-                    path,
-                    definition.Scalar is not null,
-                    "Text values require a scalar operand",
-                    context);
-                break;
-            case SpecificationValueKind.Number:
-                ValidateScalarValue(
-                    fact,
-                    path,
-                    decimal.TryParse(definition.Scalar, NumberStyles.Number, CultureInfo.InvariantCulture, out _),
-                    "Number values require a valid invariant decimal scalar operand",
-                    context);
-                break;
-            case SpecificationValueKind.Boolean:
-                ValidateScalarValue(
-                    fact,
-                    path,
-                    string.Equals(definition.Scalar, "true", StringComparison.Ordinal) ||
-                        string.Equals(definition.Scalar, "false", StringComparison.Ordinal),
-                    "Boolean values require the lowercase scalar 'true' or 'false'",
-                    context);
-                break;
-            case SpecificationValueKind.Collection:
-            case SpecificationValueKind.Composite:
-                if (definition.Scalar is not null)
-                {
-                    InvalidOperand(fact, $"{path}.Definition.Scalar", $"{definition.Kind} values cannot carry a scalar operand", context);
-                }
-                break;
-        }
-    }
-
-    static void ValidateScalarValue(
-        SpecificationValueFact fact,
-        string path,
-        bool scalarIsValid,
-        string invalidScalarMessage,
-        AdapterContributionAdmissionContext context)
-    {
-        if (!scalarIsValid)
-        {
-            InvalidOperand(fact, $"{path}.Definition.Scalar", invalidScalarMessage, context);
-        }
-
-        RejectScalarChildren(fact, path, context);
-    }
-
-    static void RejectScalarChildren(
-        SpecificationValueFact fact,
-        string path,
-        AdapterContributionAdmissionContext context)
-    {
-        if (fact.Definition.Children.Count > 0)
-        {
-            InvalidOperand(fact, $"{path}.Definition.Children", $"{fact.Definition.Kind} values cannot carry child operands", context);
-        }
-    }
-
     static void ValidateScenarioKey(
         SpecificationScenarioKey key,
         string path,
@@ -341,8 +262,7 @@ static class SpecificationFactAdmissionValidator
             AdapterContributionAdmissionValidator.ValidateRequiredText(
                 key.Path[index],
                 $"{path}.Path[{index}]",
-                fact.Id,
-                fact.Subject,
+                (fact.Id, fact.Subject),
                 context);
         }
     }
@@ -372,22 +292,12 @@ static class SpecificationFactAdmissionValidator
         string path,
         string message,
         AdapterContributionAdmissionContext context) =>
-        context.Add(
-            AdapterContributionAdmissionDiagnosticCode.OwnershipMismatch,
-            path,
-            message,
-            fact.Id,
-            fact.Subject);
+        new FactDiagnosticReporter(fact, context).Ownership(path, message);
 
     static void InvalidOperand(
         GenerationFact fact,
         string path,
         string message,
         AdapterContributionAdmissionContext context) =>
-        context.Add(
-            AdapterContributionAdmissionDiagnosticCode.InvalidKindOperand,
-            path,
-            message,
-            fact.Id,
-            fact.Subject);
+        new FactDiagnosticReporter(fact, context).InvalidOperand(path, message);
 }
