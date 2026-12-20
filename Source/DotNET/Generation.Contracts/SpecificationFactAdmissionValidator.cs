@@ -26,8 +26,7 @@ static class SpecificationFactAdmissionValidator
         AdapterContributionAdmissionValidator.ValidateRequiredText(
             definition.Name,
             $"{path}.Definition.Name",
-            fact.Id,
-            fact.Subject,
+            (fact.Id, fact.Subject),
             context);
         AdapterContributionAdmissionValidator.ValidateArtifactKey(
             definition.TargetArtifact,
@@ -109,8 +108,7 @@ static class SpecificationFactAdmissionValidator
             AdapterContributionAdmissionValidator.ValidateType(
                 definition.Type,
                 $"{path}.Definition.Type",
-                fact.Id,
-                fact.Subject,
+                (fact.Id, fact.Subject),
                 context);
         }
 
@@ -341,8 +339,7 @@ static class SpecificationFactAdmissionValidator
             AdapterContributionAdmissionValidator.ValidateRequiredText(
                 key.Path[index],
                 $"{path}.Path[{index}]",
-                fact.Id,
-                fact.Subject,
+                (fact.Id, fact.Subject),
                 context);
         }
     }

@@ -19,8 +19,7 @@ static class GranularFactAdmissionValidator
         AdapterContributionAdmissionValidator.ValidateRequiredText(
             fact.Definition.Name,
             $"{path}.Definition.Name",
-            fact.Id,
-            fact.Subject,
+            (fact.Id, fact.Subject),
             context);
     }
 
@@ -51,8 +50,7 @@ static class GranularFactAdmissionValidator
         AdapterContributionAdmissionValidator.ValidateRequiredText(
             fact.Definition.Type.Name,
             $"{typePath}.Name",
-            fact.Id,
-            fact.Subject,
+            (fact.Id, fact.Subject),
             context);
         BackendScopeFactAdmissionValidator.ValidateObserved((fact.Definition.Type.ObservedScope, fact.Definition.Type.ObservedTypeSubject), $"{typePath}.ObservedScope", fact, context);
         if (fact.Definition.Type.ObservedTypeSubject is not null)
@@ -115,8 +113,7 @@ static class GranularFactAdmissionValidator
         AdapterContributionAdmissionValidator.ValidateRequiredText(
             member.Name,
             $"{path}.Name",
-            fact.Id,
-            fact.Subject,
+            (fact.Id, fact.Subject),
             context);
     }
 

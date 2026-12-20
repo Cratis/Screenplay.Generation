@@ -61,8 +61,7 @@ static class ConceptFactAdmissionValidator
             AdapterContributionAdmissionValidator.ValidateRequiredText(
                 definition.EnumerationValues[index],
                 $"{path}.Definition.EnumerationValues[{index}]",
-                fact.Id,
-                fact.Subject,
+                (fact.Id, fact.Subject),
                 context);
         }
 
@@ -95,8 +94,7 @@ static class ConceptFactAdmissionValidator
         AdapterContributionAdmissionValidator.ValidateRequiredText(
             definition.Name,
             $"{path}.Definition.Name",
-            fact.Id,
-            fact.Subject,
+            (fact.Id, fact.Subject),
             context);
     }
 
@@ -110,8 +108,7 @@ static class ConceptFactAdmissionValidator
         AdapterContributionAdmissionValidator.ValidateRequiredText(
             definition.RuleIdentity,
             $"{path}.Definition.RuleIdentity",
-            fact.Id,
-            fact.Subject,
+            (fact.Id, fact.Subject),
             context);
         context.Enum(
             definition.Kind,
@@ -125,8 +122,7 @@ static class ConceptFactAdmissionValidator
             AdapterContributionAdmissionValidator.ValidateRequiredText(
                 definition.Predicate,
                 $"{path}.Definition.Predicate",
-                fact.Id,
-                fact.Subject,
+                (fact.Id, fact.Subject),
                 context);
         }
     }

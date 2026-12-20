@@ -50,7 +50,7 @@ static class TypeUseBindingPolicyAdmission
     public static void ValidateShape(TypeUseBindingPolicyFact policy, string path, AdapterContributionAdmissionContext context)
     {
         context.Enum(policy.Definition.Policy, TypeUseBindingPolicyKind.Unknown, $"{path}.Definition.Policy", policy.Id, policy.Subject);
-        AdapterContributionAdmissionValidator.ValidateRequiredText(policy.Definition.TypeUse.Value, $"{path}.Definition.TypeUse", policy.Id, policy.Subject, context);
+        AdapterContributionAdmissionValidator.ValidateRequiredText(policy.Definition.TypeUse.Value, $"{path}.Definition.TypeUse", (policy.Id, policy.Subject), context);
     }
 
     static bool Matches(TypeUseBindingPolicyFact policy, GenerationFact observation) =>
