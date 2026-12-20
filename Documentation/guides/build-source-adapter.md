@@ -496,26 +496,25 @@ Do not infer concepts from names such as `Id`, from having one property, or from
 
 ## Nominate enum field types
 
-After emitting facts for admitted artifacts, call `DotNetEnumConceptFacts.AddTo` with the analysis context and the adapter contribution. Use the returned contribution: it includes the enum declarations, representations, and diagnostics. The helper uses exact source subjects from field observations or the Roslyn property of a known artifact. It never nominates an enum by matching a printed type name. Unused, metadata-only, and generated enums are not nominated. Supply the project's source-path context (or a rooted `SourceRoot`) to locate enum evidence and diagnostics.
+After emitting facts for admitted artifacts and their composite field types, call `DotNetEnumConceptFacts.AddTo` with the analysis context and the combined contribution. Use the returned contribution: it includes the enum declarations, representations, and diagnostics. The helper uses exact source subjects from field observations or the Roslyn property of a known artifact. It never nominates an enum by matching a printed type name. Unused, metadata-only, and generated enums are not nominated. Supply the project's source-path context (or a rooted `SourceRoot`) to locate enum evidence and diagnostics.
 
 Member names stay in declaration order. Non-positional numbers are carried as `EnumerationNumbers`; positional numbers (`0, 1, 2, …`) stay implicit in the generated Screenplay. Flags (`DOTNETENUM0001`), empty or unprintable values (`DOTNETENUM0002`), and numbering that cannot be represented as distinct signed 32-bit integers (`DOTNETENUM0005`) are refused. If a nominated enum would collide with another concept or capture an unrelated field's type name, it is omitted with `DOTNETENUM0003`. When composing independently produced contributions, use `WithoutConflictingNames` and, after binding legacy property references, `WithoutCapturedNames` to apply the same checks across contributions.
 
 Legacy properties get a concept reference only when the source proves one. If you emit granular type-use facts, keep their exact observations and use your existing unbound fallback policy for intentionally omitted targets. The nominator does not change that policy.
 
-Pass the surviving enum subjects to `DotNetCompositeTypeFacts` along with the concept subjects you already declared:
+Run `DotNetCompositeTypeFacts.Emit` first. It skips enum declarations but emits observations for enum fields on composites, including nested composites. Add the closure's facts and diagnostics before calling `AddTo`, so it can see enums used only by those fields:
 
 ```csharp
-var withEnums = DotNetEnumConceptFacts.AddTo(context, contribution);
-var declaredValueSubjects = withEnums.Facts.OfType<ArtifactFact>()
+var declaredValueSubjects = contribution.Facts.OfType<ArtifactFact>()
     .Where(fact => fact.Definition.Key.Kind == ArtifactKind.Concept)
     .Select(fact => fact.Subject)
     .ToHashSet();
 var closure = DotNetCompositeTypeFacts.Emit(admittedArtifactTypes, declaredValueSubjects, context, contribution.Adapter);
-contribution = withEnums with
+contribution = DotNetEnumConceptFacts.AddTo(context, contribution with
 {
-    Facts = [.. withEnums.Facts, .. closure.Facts],
-    Diagnostics = [.. withEnums.Diagnostics, .. closure.Diagnostics]
-};
+    Facts = [.. contribution.Facts, .. closure.Facts],
+    Diagnostics = [.. contribution.Diagnostics, .. closure.Diagnostics]
+});
 ```
 
 ## Nominate composite field types

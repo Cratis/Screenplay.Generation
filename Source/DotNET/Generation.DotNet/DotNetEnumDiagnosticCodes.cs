@@ -6,6 +6,7 @@ namespace Cratis.Screenplay.Generation.DotNet;
 /// <summary>
 /// The diagnostic codes produced when nominating authored .NET enum concepts.
 /// </summary>
+/// <remarks><c>DOTNETENUM0004</c> is intentionally unused: CritterStack's 0004 is for slice-kind splitting, not enum nomination.</remarks>
 public static class DotNetEnumDiagnosticCodes
 {
     /// <summary>A flags enum permits combinations that Screenplay cannot represent as an enumeration.</summary>
