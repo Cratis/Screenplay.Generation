@@ -359,4 +359,10 @@ public static class GenerationDiagnosticCodes
 
     /// <summary>An exclusive role selection has ambiguous ranks or mixes grouped and ungrouped assertions.</summary>
     public const string ConflictingArtifactMemberRoleSelection = "GEN0097";
+
+    /// <summary>Distinct composite type subjects, or a composite and a concept or primitive, require the same Screenplay declaration name.</summary>
+    public const string ConflictingCompositeTypeName = "GEN0098";
+
+    /// <summary>Composite type declarations reference each other in a cycle that Screenplay generation does not lower.</summary>
+    public const string CyclicCompositeType = "GEN0099";
 }

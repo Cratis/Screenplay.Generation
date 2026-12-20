@@ -160,13 +160,13 @@ internal static class ArtifactLowering
         }
     }
 
-    static PropertySyntax BuildProperty(PropertyDefinition property, LoweringContext context) => new(
+    internal static PropertySyntax BuildProperty(PropertyDefinition property, LoweringContext context) => new(
         property.Name,
         BuildType(property.Type, context),
         Generated,
         property.IsIdentifier);
 
-    static TypeRefSyntax BuildType(TypeReferenceDefinition type, LoweringContext context) => new(
+    internal static TypeRefSyntax BuildType(TypeReferenceDefinition type, LoweringContext context) => new(
         context.TypeName(type),
         type.IsCollection,
         type.IsOptional,
