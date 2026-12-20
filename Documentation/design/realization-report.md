@@ -194,7 +194,7 @@ Optional members are omitted when they are absent. Collections are always presen
     - The query `PerformerSyntax`, which `ArtifactLowering.BuildQuery` creates only when `ArtifactDefinition.File` is set.
     - The command `HandlerSyntax`, which `ArtifactLowering.BuildCommand` creates only when there is a file, and only when there are no declarative produces or there is imperative production.
     - The file on each `ReducerRuleSyntax`. The rule itself is kept.
-  - Whether a declaration is realized by a file is a realization fact, not meaning. Imperative production that is lowered only through the handler therefore shows up as facts with disposition `represented` and no meaning link. Open question 11 asks whether it should instead appear in meaning as a file-free `imperative: true` flag. Meaning entries never contain a `SubjectId`, `FactId`, adapter, file or evidence.
+  - Whether a declaration is realized by a file is a realization fact, not meaning. Imperative production that is lowered only through the handler therefore shows up as facts with disposition `represented` and no meaning link. Decision 11 keeps it out of meaning rather than adding a file-free `imperative: true` flag. Meaning entries never contain a `SubjectId`, `FactId`, adapter, file or evidence.
   - Every array inside `definition` is declared either ordered or set-like (see the next section). The writer refuses an array that the schema does not classify. The full field list for each kind is fixed, together with the conformance vectors, in the meaning-projector wave.
   - Linking a fact to a meaning entry needs an internal addition to `ScreenplayLoweringCoverage` that records the declaration produced for each lowered key.
 
@@ -286,7 +286,7 @@ The writer refuses any array this table does not classify. Changing a classifica
 | `rules` | Set: `id`, then `version` | Refuse |
 | `rules[].inputs`, `rules[].outputs`, `facts[].inputs`, `observations[].facts`, `observations[].lineage.inputs` | Set: `FactId` | Collapse |
 | `facts[].lineageEvidence`, `observations[].lineage.evidence` | Set: the evidence entry's canonical bytes | Collapse |
-| `facts` | Set: `id` | Refuse (see open question 6) |
+| `facts` | Set: `id` | Refuse (see decision 6) |
 | `facts[].realizationFiles` | Set: path | Collapse |
 | `meaning` | Set: `id` | Refuse |
 | `observations` | Set: `id` | Collapse (identical canonical content, including `producer`) |
@@ -349,7 +349,7 @@ Screenplay 7.31.0 already exposes `ExecutableSemanticModel.Revision`, a determin
 - I have not verified that `Revision` is unaffected by changes that touch only file references or attachments. That is exactly the property the semantic fingerprint needs, and ESM carries implementation attachments.
 - Binding would add a new failure mode to every `Generate` call.
 
-If you approve binding later (open question 1), the shared pass binds the verified syntax once. The revision is then added as a fourth fingerprint, `esmRevision`, in a minor schema version, and the Generation-owned `semantic` fingerprint stays unchanged.
+If you approve binding later (decision 1), the shared pass binds the verified syntax once. The revision is then added as a fourth fingerprint, `esmRevision`, in a minor schema version, and the Generation-owned `semantic` fingerprint stays unchanged.
 
 ## Versioning and compatibility
 
@@ -407,19 +407,21 @@ The work should be delivered in this order:
 4. The writer, fingerprints and vectors.
 5. The JSON Schema and docs.
 
-## Open questions for the owner
+## Decisions
 
-1. **Meaning source and ESM.** Should meaning be projected from the verified `ApplicationSyntax` with file references removed (recommended), or from resolved graph semantics, which are keyed by `SubjectId`? Separately, do you accept deferring ESM binding in v1? If not, which document set and assessment year should the shared pass bind with?
-2. **Versioning.** Do you accept the `"major.minor"` `schemaVersion` and the policy above?
-3. **Encoding.** Do you accept RFC 8785 as the canonical encoding?
-4. **Partial lowering.** Should `PartiallyLowered` map to `represented` plus an explicit loss observation (recommended), or to `notRepresented`?
-5. **Classification tables.** Do you approve the purpose-by-family table, and which `GEN` codes count as `eventModelGap`? Until you decide, the classification table has no `eventModelGap` entries.
-6. **Duplicate identities and unlocated ranges.** Admission rejects duplicate `FactId` values within one contribution (`DuplicateFactId`). I did not find a check across adapters on `main`. Should the report refuse such duplicates (recommended), or key facts by producer and id? Separately, should an authored range without a `SourceFileIdentity` omit `file` (recommended) or be refused?
-7. **Meaning definition type.** Should `definition` be a generic immutable value tree (recommended for v1), or typed records for each declaration kind?
-8. **Producer versions.** This design keeps package versions out of the canonical bytes. They are returned as `GenerationReportResult.Producer` and recorded in the CLI envelope. Do you agree, or should a patch release be allowed to change the bytes for identical input?
-9. **Reader.** Should v1 ship a public observational reader, or only the writer, the JSON Schema and vectors (recommended)?
-10. **Contract location.** Should the JSON Schema and vectors live in this repository (recommended) or in a shared contracts location? Also, what fragment name should the CLI envelope register?
-11. **Imperative production.** Should a command whose production is lowered only through its file-backed handler stay out of meaning (current design), or appear in meaning as a file-free `imperative: true` flag?
+Decided 2026-12-20 by the owner's delegate, L0.
+
+1. **Meaning source and ESM.** Project meaning from the verified `ApplicationSyntax` with file references removed. ESM binding is deferred in v1 and remains a possible minor-version addition. (doc recommendation)
+2. **Versioning.** Accept the `"major.minor"` string `schemaVersion` and the additive-minor policy above. (doc recommendation)
+3. **Encoding.** RFC 8785 is the canonical encoding. (doc recommendation)
+4. **Partial lowering.** `PartiallyLowered` maps to `represented` plus an explicit loss observation. (doc recommendation)
+5. **Classification tables.** Keep the purpose-by-family table as drafted, and add no `eventModelGap` entries until a later decision names the `GEN` codes. (conservative default)
+6. **Duplicate identities and unlocated ranges.** The report refuses duplicate `FactId` values, including across adapters. An authored range without a `SourceFileIdentity` omits `file`. (doc recommendation)
+7. **Meaning definition type.** `definition` is a generic immutable value tree in v1. (doc recommendation)
+8. **Producer versions.** Package versions stay out of the canonical bytes, so a patch release cannot change the bytes for identical input. They are returned as `GenerationReportResult.Producer`. (doc recommendation)
+9. **Reader.** v1 ships only the writer, the JSON Schema and vectors, with no public reader. (doc recommendation)
+10. **Contract location.** The JSON Schema and vectors live in this repository. The CLI envelope fragment is registered under the schema constant `cratis.screenplay.generation.report`. (doc recommendation; fragment name is a conservative default)
+11. **Imperative production.** A command lowered only through its file-backed handler stays out of meaning, as in the current design. (doc recommendation)
 
 ## Review record
 
@@ -427,12 +429,12 @@ An independent reviewer checked this design in two rounds. Each finding below wa
 
 | # | Finding | Resolution |
 | --- | --- | --- |
-| 1.1 | Screenplay already exposes `ExecutableSemanticModel.Revision`, but the verifier returns syntax | Claim corrected. ESM binding is deferred in v1, with reasons, and remains a possible minor-version addition (open question 1) |
+| 1.1 | Screenplay already exposes `ExecutableSemanticModel.Revision`, but the verifier returns syntax | Claim corrected. ESM binding is deferred in v1, with reasons, and remains a possible minor-version addition (decision 1) |
 | 1.2 | Semantic invariance was overstated: evidence strength drives placement | The guarantee is now conditional on unchanged represented meaning. Tests cover both sides |
 | 1.3 | RFC 8785 does not sort arrays, and meaning ids lacked a concept scope | Every array is classified as ordered or set-like, and unclassified arrays are refused. Concepts use `concept:<Name>` |
 | 1.4 | Mixed-slice fallback evidence and the runner's adapter attribution were lost | Added `lineageEvidence`, lineage `evidence` and a typed observation `producer` that is part of the id |
 | 1.5 | A fingerprint version bump conflicted with the schema rule, and the prose test conflicted with the exclusion | A fingerprint change also needs a schema minor bump. Prose changes keep the bytes and every fingerprint |
 | 2.1 | `AdapterRunSnapshot.Diagnostics` already contains copies of the record diagnostics | Copies are reconciled by `Canonical.Diagnostic` key and attributed to their record stage. Only unmatched entries are `host` |
 | 2.2 | Command reads, reducer rules, enum values and numbers, and the slice kind were unspecified | Added order and keys for each, `{name, number?}` enum entries, and a required `sliceKind` |
-| 2.3 | The command handler is created only from a file | File-only handler and performer wrappers and the reducer rule file are stripped. Added a test for absent and present files (open question 11) |
+| 2.3 | The command handler is created only from a file | File-only handler and performer wrappers and the reducer rule file are stripped. Added a test for absent and present files (decision 11) |
 | 2.4 | Package versions broke "same input, same bytes" on patch releases, and attachment contents are optional | Package versions moved out of the canonical bytes into `GenerationReportResult.Producer`. The ESM note now says attachments are optional |
