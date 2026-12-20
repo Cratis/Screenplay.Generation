@@ -122,11 +122,20 @@ public static class EsmAdmission
         {
             EsmSurface.Reading or EsmSurface.ReverseRecovery => _legacyPairs.Contains((languageVersion, semanticVersion))
                 ? new(surface, EsmDisposition.Admitted, EsmAdmissionReason.None, [])
-                : new(surface, EsmDisposition.Refused, EsmAdmissionReason.UnsupportedVersion,
+                : new(
+                    surface,
+                    EsmDisposition.Refused,
+                    EsmAdmissionReason.UnsupportedVersion,
                     [NotAdmitted($"{context} is not admitted by Generation.", AdmissionIssue(languageVersion, semanticVersion))]),
-            EsmSurface.ReferenceExecution or EsmSurface.Rendering => new(surface, EsmDisposition.Inapplicable, EsmAdmissionReason.InapplicableSurface,
+            EsmSurface.ReferenceExecution or EsmSurface.Rendering => new(
+                surface,
+                EsmDisposition.Inapplicable,
+                EsmAdmissionReason.InapplicableSurface,
                 [NotAdmitted($"{context} is inapplicable because Generation has no implementation of this surface.")]),
-            _ => new(surface, EsmDisposition.Refused, EsmAdmissionReason.UnknownSurface,
+            _ => new(
+                surface,
+                EsmDisposition.Refused,
+                EsmAdmissionReason.UnknownSurface,
                 [NotAdmitted($"{context} is refused because the surface is unknown.")])
         };
     }
