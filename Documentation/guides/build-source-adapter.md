@@ -22,7 +22,7 @@ flowchart LR
 | --- | --- |
 | `Cratis.Screenplay.Generation.Contracts` | Framework-neutral facts, identities, evidence, and diagnostics |
 | `Cratis.Screenplay.Generation` | Resolution, lowering, canonical printing, and compiler verification |
-| `Cratis.Screenplay.Generation.DotNet` | Roslyn analysis, source evidence, type shapes, concepts, and source placement |
+| `Cratis.Screenplay.Generation.DotNet` | Roslyn analysis, source evidence, type shapes, `DotNetConceptFacts`, `DotNetCompositeTypeFacts`, and source placement |
 | `Cratis.Screenplay.Generation.DotNet.Vogen` | Optional Vogen source adapter composed by a host; ecosystem adapters do not need it unless they own that composition |
 
 Only these four Generation packages release in lockstep. Ecosystem adapters and hosts have independent versions.
@@ -46,7 +46,8 @@ Reference one version across all directly referenced Screenplay Generation packa
 | --- | ---: | ---: |
 | Adapter, context, neutral fact, evidence, and diagnostic contracts | Yes | Yes |
 | Stable source identity, fixed source snapshots, and strict placement | Yes | Yes |
-| Executable specification facts, `DotNetConceptFacts`, and `DotNetCompositeTypeFacts` | Yes | Yes |
+| Executable specification facts and `DotNetConceptFacts` | Yes | Yes |
+| `DotNetCompositeTypeFacts` | No | No (unreleased) |
 | Symbol, invocation, and exact normalized signature helpers | Yes | Yes |
 | Bounded scalar, `typeof`, payload, and collection extraction | Yes | Yes |
 | Overload-safe subjects, alternate source owners, and flat compatibility placement | Yes | Yes |

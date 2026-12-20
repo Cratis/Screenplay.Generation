@@ -35,6 +35,7 @@ public static class DotNetCompositeTypeFacts
             .DistinctBy(type => type.Subject)
             .OrderBy(type => type.Subject.Value, StringComparer.Ordinal));
         var rootSubjects = pending.Select(type => type.Subject).ToHashSet();
+        var fieldTypes = new FieldTypeContext(context, adapter, rootSubjects, declared);
         var visited = rootSubjects.ToHashSet();
         var facts = new List<GenerationFact>();
         var diagnostics = new List<GenerationDiagnostic>();
@@ -42,7 +43,7 @@ public static class DotNetCompositeTypeFacts
         {
             foreach (var property in DotNetTypeShapes.PublicReadablePropertiesOf(owner.Symbol))
             {
-                var field = ClassifyField(owner, property, rootSubjects, declared, context, diagnostics);
+                var field = ClassifyField(owner, property, fieldTypes, diagnostics);
                 if (field is not null && visited.Add(field.Subject))
                 {
                     EmitComposite(field, context, adapter, facts);
@@ -61,9 +62,7 @@ public static class DotNetCompositeTypeFacts
     static SourceType? ClassifyField(
         SourceType owner,
         IPropertySymbol property,
-        IReadOnlySet<SubjectId> roots,
-        IReadOnlySet<SubjectId> declared,
-        DotNetAnalysisContext context,
+        FieldTypeContext context,
         List<GenerationDiagnostic> diagnostics)
     {
         if (DotNetTypeShapes.Unwrap(property.Type).Terminal is not INamedTypeSymbol terminal)
@@ -73,42 +72,45 @@ public static class DotNetCompositeTypeFacts
 
         if (DotNetSubjectIds.MetadataName(terminal) == "System.TimeOnly")
         {
-            diagnostics.Add(Unsupported(owner, property, DotNetFieldTypeDiagnosticCodes.UnsupportedFieldType,
+            diagnostics.Add(Unsupported(owner, property, context.Adapter, DotNetFieldTypeDiagnosticCodes.UnsupportedFieldType,
                 "uses System.TimeOnly; Screenplay has no time-of-day primitive, so the member keeps the type name 'TimeOnly' without primitive semantics"));
             return null;
         }
 
-        if (terminal.TypeKind == TypeKind.Enum || Resolve(terminal, context) is not { } field)
+        if (terminal.TypeKind == TypeKind.Enum || Resolve(terminal, context.Analysis) is not { } field)
         {
             return null;
         }
 
-        if (roots.Contains(field.Subject))
+        if (context.Roots.Contains(field.Subject))
         {
             if (field.Subject != owner.Subject)
             {
-                diagnostics.Add(Unsupported(owner, property, DotNetFieldTypeDiagnosticCodes.ArtifactUsedAsFieldType,
+                diagnostics.Add(Unsupported(owner, property, context.Adapter, DotNetFieldTypeDiagnosticCodes.ArtifactUsedAsFieldType,
                     $"uses artifact '{field.Symbol.Name}' as a field type; an artifact subject is not nominated as a composite value"));
             }
 
             return null;
         }
 
-        if (declared.Contains(field.Subject) || field.Symbol.TypeKind is not (TypeKind.Class or TypeKind.Struct) ||
-            DotNetSource.AuthoredDeclarationsOf(field.Symbol, field.Project.AuthoredSyntaxTrees).Count == 0)
+        if (context.Declared.Contains(field.Subject) || !IsAuthoredValueType(field))
         {
             return null;
         }
 
         if (field.Symbol.IsGenericType)
         {
-            diagnostics.Add(Unsupported(owner, property, DotNetFieldTypeDiagnosticCodes.UnsupportedFieldType,
+            diagnostics.Add(Unsupported(owner, property, context.Adapter, DotNetFieldTypeDiagnosticCodes.UnsupportedFieldType,
                 $"uses generic authored type '{field.Symbol.Name}', which Screenplay cannot represent as a composite value"));
             return null;
         }
 
         return field.Symbol.IsAbstract ? null : field;
     }
+
+    static bool IsAuthoredValueType(SourceType field) =>
+        field.Symbol.TypeKind is TypeKind.Class or TypeKind.Struct &&
+        DotNetSource.AuthoredDeclarationsOf(field.Symbol, field.Project.AuthoredSyntaxTrees).Count > 0;
 
     static SourceType? Resolve(INamedTypeSymbol type, DotNetAnalysisContext context)
     {
@@ -145,19 +147,26 @@ public static class DotNetCompositeTypeFacts
         facts.AddRange(DotNetTypeUseFacts.Emit(field.Symbol, key, context, evidence));
     }
 
-    static GenerationDiagnostic Unsupported(SourceType owner, IPropertySymbol property, string code, string explanation)
-    {
-        var location = property.Locations.FirstOrDefault(location => location.SourceTree is { } tree && owner.Project.AuthoredSyntaxTrees.Contains(tree));
-        return new()
+    static GenerationDiagnostic Unsupported(
+        SourceType owner,
+        IPropertySymbol property,
+        AdapterIdentity adapter,
+        string code,
+        string explanation) => new()
         {
             Code = code,
             Severity = GenerationDiagnosticSeverity.Warning,
             Outcome = GenerationDiagnosticOutcome.Unsupported,
             Subject = owner.Subject,
-            Source = location is null ? null : DotNetSource.RangeForProject(location, owner.Project),
+            Source = DotNetSource.EvidenceFor(property, adapter, owner.Project, EvidenceStrength.Exact).Source,
             Message = $"Member '{property.Name}' of '{owner.Symbol.Name}' {explanation}"
         };
-    }
+
+    sealed record FieldTypeContext(
+        DotNetAnalysisContext Analysis,
+        AdapterIdentity Adapter,
+        IReadOnlySet<SubjectId> Roots,
+        IReadOnlySet<SubjectId> Declared);
 
     sealed record SourceType(INamedTypeSymbol Symbol, SubjectId Subject, DotNetProjectCompilation Project);
 }

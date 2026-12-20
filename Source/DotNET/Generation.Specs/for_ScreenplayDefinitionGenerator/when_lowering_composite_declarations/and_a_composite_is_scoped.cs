@@ -16,7 +16,10 @@ public class and_a_composite_is_scoped : given.composite_declarations
             {
                 Id = new FactId { Value = "incidents:store" },
                 Subject = scope.Store,
-                Evidence = composite.Evidence,
+                Evidence = composite.Evidence with
+                {
+                    Source = new SourceRange { Path = "Incidents/Store.cs", StartLine = 1, StartColumn = 1, EndLine = 1, EndColumn = 10 }
+                },
                 Definition = new BackendScopeDefinition { Key = scope }
             },
             composite with { Definition = composite.Definition with { Key = composite.Definition.Key with { Scope = scope } } });
