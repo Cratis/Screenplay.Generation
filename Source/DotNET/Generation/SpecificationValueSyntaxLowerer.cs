@@ -51,22 +51,20 @@ internal static class SpecificationValueSyntaxLowerer
     public static bool IsScalar(AdmittedSpecificationValue value) => value.Definition.Kind is
         SpecificationValueKind.Null or SpecificationValueKind.Text or SpecificationValueKind.Number or SpecificationValueKind.Boolean;
 
-    public static object? Scalar(SpecificationValueKind kind, string? scalar) => kind switch
-    {
-        SpecificationValueKind.Null => null,
-        SpecificationValueKind.Text => scalar,
-        SpecificationValueKind.Number => decimal.Parse(scalar!, NumberStyles.Number, CultureInfo.InvariantCulture),
-        SpecificationValueKind.Boolean => bool.Parse(scalar!),
-        _ => null
-    };
-
     static PropertyMappingSyntax Mapping(AdmittedSpecificationValue value, int pathIndex) =>
         new(
             value.Definition.Key.Path[pathIndex],
             new LiteralExpressionSyntax(Scalar(value.Definition), _generated),
             _generated);
 
-    static object? Scalar(SpecificationValueDefinition value) => Scalar(value.Kind, value.Scalar);
+    static object? Scalar(SpecificationValueDefinition value) => value.Kind switch
+    {
+        SpecificationValueKind.Null => null,
+        SpecificationValueKind.Text => value.Scalar,
+        SpecificationValueKind.Number => decimal.Parse(value.Scalar!, NumberStyles.Number, CultureInfo.InvariantCulture),
+        SpecificationValueKind.Boolean => bool.Parse(value.Scalar!),
+        _ => null
+    };
 
     static int? ParseIndex(string value) => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var index)
         ? index

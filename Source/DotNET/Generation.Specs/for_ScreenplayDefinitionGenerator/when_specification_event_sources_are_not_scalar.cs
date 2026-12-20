@@ -12,7 +12,7 @@ public class when_specification_event_sources_are_not_scalar : given.a_specifica
         StepSpec then = new(SpecificationStepPhase.Then, SpecificationStepKind.Event, _event);
         List<GenerationFact> facts =
         [
-            .. BankingArtifacts(),
+            .. IdentifiedArtifacts(),
             .. Scenario("N01", _command, [Command(SpecificationValueKind.Null), then]),
             .. Scenario("N02", _command, [Command(SpecificationValueKind.Collection), then]),
             .. Scenario("N03", _command, [Command(SpecificationValueKind.Composite), then]),

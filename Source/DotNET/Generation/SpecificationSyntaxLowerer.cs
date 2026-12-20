@@ -157,7 +157,7 @@ internal static class SpecificationSyntaxLowerer
 
         static LiteralExpressionSyntax? EventSource(SpecificationStepDefinition definition) =>
             definition.EventSource is { } source
-                ? new(SpecificationValueSyntaxLowerer.Scalar(source.Kind, source.Scalar), _generated)
+                ? new(SpecificationEventSourceBinding.LiteralValue(source), _generated)
                 : null;
 
         bool Add(SpecificationStepDefinition definition, string? artifactName, PropertyMappingSyntax[] mappings)

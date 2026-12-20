@@ -11,14 +11,14 @@ public class when_lowering_specification_event_sources : given.a_specification_f
     {
         List<GenerationFact> facts =
         [
-            .. BankingArtifacts(),
+            .. IdentifiedArtifacts(),
             .. Scenario(
                 "E01",
                 _command,
                 [
                     new(SpecificationStepPhase.Given, SpecificationStepKind.Event, _event, Values: [new("name", SpecificationValueKind.Text, "Alice")], EventSource: Source(SpecificationValueKind.Text, "acct-1")),
-                    new(SpecificationStepPhase.When, SpecificationStepKind.Command, _command, Values: [new("name", SpecificationValueKind.Text, "Bob")], EventSource: Source(SpecificationValueKind.Number, "42")),
-                    new(SpecificationStepPhase.Then, SpecificationStepKind.Event, _event, Values: [new("name", SpecificationValueKind.Text, "Bob")], EventSource: Source(SpecificationValueKind.Boolean, "true"))
+                    new(SpecificationStepPhase.When, SpecificationStepKind.Command, _command, Values: [new("name", SpecificationValueKind.Text, "Bob")], EventSource: Source(SpecificationValueKind.Text, "acct-2")),
+                    new(SpecificationStepPhase.Then, SpecificationStepKind.Event, _event, Values: [new("name", SpecificationValueKind.Text, "Bob")], EventSource: Source(SpecificationValueKind.Text, "acct-3"))
                 ])
         ];
 
@@ -27,8 +27,9 @@ public class when_lowering_specification_event_sources : given.a_specification_f
 
     [Fact] void should_succeed() => _result.IsSuccess.ShouldBeTrue();
     [Fact] void should_lower_the_given_event_source() => _result.Source.ShouldContain("for \"acct-1\"");
-    [Fact] void should_lower_the_when_command_source() => _result.Source.ShouldContain("for 42");
-    [Fact] void should_lower_the_then_event_source() => _result.Source.ShouldContain("for true");
+    [Fact] void should_lower_the_when_command_source() => _result.Source.ShouldContain("for \"acct-2\"");
+    [Fact] void should_lower_the_then_event_source() => _result.Source.ShouldContain("for \"acct-3\"");
+    [Fact] void should_bind_semantically() => Binds(_result.Source).ShouldBeTrue();
 
     static SpecificationEventSource Source(SpecificationValueKind kind, string scalar) => new() { Kind = kind, Scalar = scalar };
 }

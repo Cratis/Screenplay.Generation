@@ -75,6 +75,8 @@ public sealed class GenerationResolver
             specificationFacts,
             artifacts,
             placements,
+            relationships,
+            conceptRepresentations,
             diagnostics);
 
         return new()

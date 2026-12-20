@@ -14,7 +14,7 @@ public class when_specification_event_sources_are_not_allowed : given.a_specific
         StepSpec then = new(SpecificationStepPhase.Then, SpecificationStepKind.Event, _event);
         List<GenerationFact> facts =
         [
-            .. BankingArtifacts(),
+            .. IdentifiedArtifacts(),
             .. Scenario("E00", _command, [when, new(SpecificationStepPhase.Then, SpecificationStepKind.Event, _event, EventSource: _text)]),
             .. Scenario("E01", _command, [when, new(SpecificationStepPhase.Then, SpecificationStepKind.Error, null, EventSource: _text)]),
             .. Scenario("E02", _command, [new(SpecificationStepPhase.Given, SpecificationStepKind.ReadModel, _readModel, EventSource: _text), when, then]),

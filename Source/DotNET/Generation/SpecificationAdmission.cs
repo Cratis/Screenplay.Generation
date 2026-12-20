@@ -1,8 +1,6 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-using System.Globalization;
-
 namespace Cratis.Screenplay.Generation;
 
 internal static class SpecificationAdmission
@@ -19,17 +17,21 @@ internal static class SpecificationAdmission
         ResolvedSpecificationFacts facts,
         IReadOnlyList<ResolvedArtifact> artifacts,
         IReadOnlyList<ResolvedArtifactPlacement> placements,
+        IReadOnlyList<ResolvedRelationship> relationships,
+        IReadOnlyList<ResolvedConceptRepresentation> concepts,
         ICollection<GenerationDiagnostic> diagnostics)
     {
+        var resolvedArtifacts = artifacts.ToDictionary(artifact => Structural.ArtifactKey(artifact.Key), StringComparer.Ordinal);
         var index = new AdmissionIndex(
-            artifacts
-                .Where(artifact => !artifact.IsConflicted)
-                .ToDictionary(artifact => Structural.ArtifactKey(artifact.Key), StringComparer.Ordinal),
+            resolvedArtifacts
+                .Where(artifact => !artifact.Value.IsConflicted)
+                .ToDictionary(artifact => artifact.Key, artifact => artifact.Value, StringComparer.Ordinal),
             placements
                 .Where(placement => !placement.IsConflicted)
                 .ToDictionary(placement => Structural.ArtifactKey(placement.Artifact), StringComparer.Ordinal),
             facts.Steps.ToDictionary(step => Structural.SpecificationStepKey(step.Key), StringComparer.Ordinal),
             new SpecificationValueAdmission(facts.Values),
+            new SpecificationEventSourceBinding(resolvedArtifacts, relationships, concepts),
             diagnostics);
         var admitted = new List<AdmittedSpecificationScenario>();
 
@@ -103,7 +105,7 @@ internal static class SpecificationAdmission
 
         var variant = step.Variants.Single();
         var definition = variant.Definition;
-        if (!ValidEventSource(definition))
+        if (!ValidEventSource(definition, index.EventSources))
         {
             index.Diagnostics.Add(UnsupportedEventSource(definition, variant.Evidence));
             return null;
@@ -134,20 +136,14 @@ internal static class SpecificationAdmission
         };
     }
 
-    static bool ValidEventSource(SpecificationStepDefinition step) =>
-        step.EventSource is null ||
-        (step.EventSource.Scalar is not null &&
-        step.EventSource.Kind switch
-        {
-            SpecificationValueKind.Text => true,
-            SpecificationValueKind.Number => decimal.TryParse(step.EventSource.Scalar, NumberStyles.Number, CultureInfo.InvariantCulture, out _),
-            SpecificationValueKind.Boolean => string.Equals(step.EventSource.Scalar, "true", StringComparison.Ordinal) || string.Equals(step.EventSource.Scalar, "false", StringComparison.Ordinal),
-            _ => false
-        } &&
+    static bool ValidEventSource(SpecificationStepDefinition step, SpecificationEventSourceBinding binding) =>
+        step.EventSource is not { } source ||
+        (SpecificationEventSourceBinding.IsRepresentable(source) &&
         (step.Phase, step.Kind) is
             (SpecificationStepPhase.Given, SpecificationStepKind.Event) or
             (SpecificationStepPhase.When, SpecificationStepKind.Command) or
-            (SpecificationStepPhase.Then, SpecificationStepKind.Event));
+            (SpecificationStepPhase.Then, SpecificationStepKind.Event) &&
+        binding.Binds(step, source));
 
     static bool ValidStepKeys(SpecificationScenarioDefinition definition) =>
         definition.Steps.Count > 0 &&
@@ -214,5 +210,6 @@ internal static class SpecificationAdmission
         Dictionary<string, ResolvedArtifactPlacement> Placements,
         Dictionary<string, ResolvedSpecificationStep> Steps,
         SpecificationValueAdmission Values,
+        SpecificationEventSourceBinding EventSources,
         ICollection<GenerationDiagnostic> Diagnostics);
 }

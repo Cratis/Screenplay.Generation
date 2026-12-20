@@ -1,6 +1,9 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using Cratis.Screenplay.Diagnostics;
+using Cratis.Screenplay.Semantics;
+
 namespace Cratis.Screenplay.Generation.for_ScreenplayDefinitionGenerator.given;
 
 public class a_specification_fixture : a_lowering_fixture
@@ -18,6 +21,35 @@ public class a_specification_fixture : a_lowering_fixture
         .. Artifact(ArtifactKind.Query, "GetAccount", "View", GenerationSliceKind.StateView, 4),
         Relation(RelationshipKind.Returns, "GetAccount", "AccountView")
     ];
+
+    /// <summary>
+    /// Banking artifacts whose command identifies its event source with an identifier of the given type and produces the event.
+    /// </summary>
+    protected GenerationFact[] IdentifiedArtifacts(string identifierType = "String") =>
+    [
+        .. Artifact(ArtifactKind.Command, "RegisterAccount", "Register", GenerationSliceKind.StateChange, 1, properties: [new() { Name = "id", Type = new TypeReferenceDefinition { Name = identifierType }, IsIdentifier = true }, Field("name", "String"), Field("count", "Int"), Field("flag", "Bool")]),
+        .. Artifact(ArtifactKind.Event, "AccountRegistered", "Register", GenerationSliceKind.StateChange, 2, properties: [Field("name", "String")]),
+        .. Artifact(ArtifactKind.ReadModel, "AccountView", "View", GenerationSliceKind.StateView, 3, properties: [Field("name", "String")]),
+        .. Artifact(ArtifactKind.Query, "GetAccount", "View", GenerationSliceKind.StateView, 4),
+        Relation(RelationshipKind.Returns, "GetAccount", "AccountView"),
+        Relation(RelationshipKind.Produces, "RegisterAccount", "AccountRegistered")
+    ];
+
+    /// <summary>
+    /// Gets whether Screenplay's semantic binder accepts every 'for' event-source assertion of the source.
+    /// </summary>
+    /// <param name="source">The Screenplay source.</param>
+    /// <returns>True when no semantic error is located on a 'for' line.</returns>
+    protected static bool Binds(string source)
+    {
+        var catalog = SemanticIdentityCatalog.Empty(ApplicationIdentity.Create("Banking"));
+        var document = SemanticSourceDocument.Create(catalog.ResolveDocument("model"), "model", "Model.play", source);
+        var result = new SemanticModelCompiler().Compile("Banking", SemanticDocumentSet.Create([document], catalog));
+        var lines = source.Split('\n');
+        return !result.Diagnostics.Any(_ => _.Severity == DiagnosticSeverity.Error &&
+            _.Location.Line >= 1 && _.Location.Line <= lines.Length &&
+            lines[_.Location.Line - 1].TrimStart().StartsWith("for ", StringComparison.Ordinal));
+    }
 
     static PropertyDefinition Field(string name, string type) => new() { Name = name, Type = new TypeReferenceDefinition { Name = type } };
 

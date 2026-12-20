@@ -12,14 +12,14 @@ public class when_specification_event_source_facts_arrive_in_different_orders : 
     {
         GenerationFact[] facts =
         [
-            .. BankingArtifacts(),
+            .. IdentifiedArtifacts(),
             .. Scenario(
                 "E01",
                 _command,
                 [
                     new(SpecificationStepPhase.Given, SpecificationStepKind.Event, _event, EventSource: new() { Kind = SpecificationValueKind.Text, Scalar = "acct-1" }),
-                    new(SpecificationStepPhase.When, SpecificationStepKind.Command, _command, EventSource: new() { Kind = SpecificationValueKind.Number, Scalar = "7" }),
-                    new(SpecificationStepPhase.Then, SpecificationStepKind.Event, _event, EventSource: new() { Kind = SpecificationValueKind.Boolean, Scalar = "false" })
+                    new(SpecificationStepPhase.When, SpecificationStepKind.Command, _command, EventSource: new() { Kind = SpecificationValueKind.Text, Scalar = "acct-2" }),
+                    new(SpecificationStepPhase.Then, SpecificationStepKind.Event, _event, EventSource: new() { Kind = SpecificationValueKind.Text, Scalar = "acct-3" })
                 ])
         ];
         var options = new ScreenplayGenerationOptions { Domain = "Banking" };
