@@ -7,8 +7,9 @@ public class when_a_raw_contribution_carries_a_validator_application : given.val
 {
     GenerationDerivationSnapshot _result = null!;
 
-    void Because() => _result = Derive(AdapterApplication(), Declaration(), Applicability(), EntryPoint());
+    void Because() => _result = Derive(AdapterApplication(), Declaration(), Applicability(), EntryPoint(), Activation());
 
-    [Fact] void should_ignore_it_for_derivation() => Applications(_result).ShouldBeEmpty();
+    [Fact] void should_ignore_it_for_derivation() => Applications(_result).Single().Fact.Id.Value
+        .StartsWith(ValidatorApplicationDerivation.FactIdPrefix, StringComparison.Ordinal).ShouldBeTrue();
     [Fact] void should_report_GEN0103() => _result.Diagnostics.Single(diagnostic => diagnostic.Code == GenerationDiagnosticCodes.AdapterEmittedValidatorApplication).Source.ShouldEqual(AdapterApplication().Evidence.Source);
 }

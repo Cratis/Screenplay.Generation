@@ -1,8 +1,6 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-using System.Text.Json.Serialization;
-
 namespace Cratis.Screenplay.Generation;
 
 /// <summary>Checks validator fact ownership, operands and required source evidence.</summary>
@@ -37,7 +35,8 @@ static class ValidatorFactAdmissionValidator
         var identities = new HashSet<string>(StringComparer.Ordinal);
         foreach (var rule in definition.Rules)
         {
-            var rulePath = $"{path}.Rules[{rule.RuleIdentity}]";
+            var identity = AdapterContributionFreezer.StablePathComponent(rule.RuleIdentity, "invalid-rule-identity");
+            var rulePath = $"{path}.Rules[{identity}]";
             AdapterContributionAdmissionValidator.ValidateRequiredText(rule.RuleIdentity, $"{rulePath}.RuleIdentity", (fact.Id, fact.Subject), context);
             if (!identities.Add(rule.RuleIdentity))
             {

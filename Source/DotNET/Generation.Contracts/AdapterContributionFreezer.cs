@@ -95,6 +95,11 @@ internal static partial class AdapterContributionFreezer
         };
     }
 
+    internal static string StablePathComponent(string? value, string fallback) =>
+        AdapterContributionText.IsNormalized(value, false)
+            ? value!
+            : $"{fallback}:{Convert.ToHexString(System.Text.Encoding.UTF8.GetBytes(value ?? string.Empty))}";
+
     static ImmutableArray<AdapterApiCapability> FreezeApiCapabilities(
         ImmutableArray<AdapterApiCapability> capabilities,
         AdapterContributionAdmissionContext context)
@@ -994,11 +999,6 @@ internal static partial class AdapterContributionFreezer
         var code = StablePathComponent(diagnostic?.Code, "unidentified-code");
         return $"Contribution.Diagnostics[{code}]";
     }
-
-    static string StablePathComponent(string? value, string fallback) =>
-        AdapterContributionText.IsNormalized(value, false)
-            ? value!
-            : $"{fallback}:{Convert.ToHexString(System.Text.Encoding.UTF8.GetBytes(value ?? string.Empty))}";
 
     static int FactFamily(GenerationFact fact) => fact switch
     {

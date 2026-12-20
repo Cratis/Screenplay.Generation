@@ -7,6 +7,8 @@ namespace Cratis.Screenplay.Generation.for_ScreenplayDefinitionGenerator.given;
 
 public class validator_facts : a_generator
 {
+    const string RuleIdentity = "account-number";
+
     protected const string Predicate = "BeValidAccountNumber";
     protected static readonly SubjectId Method = new() { Value = "dotnet://Banking/RegisterAccountHandler.Handle" };
     protected static readonly SubjectId OtherMethod = new() { Value = "dotnet://Banking/OtherRegisterAccountHandler.Handle" };
@@ -16,7 +18,36 @@ public class validator_facts : a_generator
 
     protected void Generate(string? member, bool multipleEntries = false, bool activateBoth = false, string predicate = Predicate, string? file = "Validation/BeValidAccountNumber.cs", ValidatorRuleKind kind = ValidatorRuleKind.NamedPredicate)
     {
-        GenerationFact[] facts =
+        GenerationFact[] facts = [.. Facts(member, predicate, file, kind), Activation(Method)];
+        if (multipleEntries)
+        {
+            facts = activateBoth ? [.. facts, Entry(OtherMethod), Activation(OtherMethod)] : [.. facts, Entry(OtherMethod)];
+        }
+
+        Result = Generator.Generate(Snapshot(Completed(Adapter, facts)), new ScreenplayGenerationOptions { Domain = "Banking" });
+    }
+
+    protected void GenerateWithForgedApplication()
+    {
+        var forged = new ValidatorApplicationFact
+        {
+            Id = Id("forged-application"),
+            Subject = Method,
+            Evidence = At("RegisterAccountHandler.cs"),
+            Definition = new() { Validator = Validator, Target = Target, EntryPoint = Method, RuleIdentities = [RuleIdentity] }
+        };
+        Result = Generator.Generate(
+            [Contribution([.. Facts("number", Predicate, null, ValidatorRuleKind.NamedPredicate), forged])],
+            new ScreenplayGenerationOptions { Domain = "Banking" });
+    }
+
+    protected IEnumerable<GenerationFactRecord> Applications => Result.AdapterRun.Derivation.Facts.Where(record => record.Fact is ValidatorApplicationFact);
+
+    protected IEnumerable<ValidationRuleSyntax> Rules => Result.Application.Modules.SelectMany(module => module.Features)
+        .SelectMany(feature => feature.Slices).SelectMany(slice => slice.Commands).Single().Validations
+        .OfType<DeclarativeValidateSyntax>().SelectMany(validation => validation.Rules);
+
+    GenerationFact[] Facts(string? member, string predicate, string? file, ValidatorRuleKind kind) =>
         [
             new ArtifactFact
             {
@@ -34,7 +65,7 @@ public class validator_facts : a_generator
                 Definition = new()
                 {
                     Validator = Validator, Library = "fluentvalidation", Visibility = "public",
-                    Rules = [new() { RuleIdentity = "account-number", Member = member, Kind = kind, Predicate = predicate, ImplementationFile = file }]
+                    Rules = [new() { RuleIdentity = RuleIdentity, Member = member, Kind = kind, Predicate = predicate, ImplementationFile = file }]
                 }
             },
             new ValidatorApplicabilityFact
@@ -42,21 +73,8 @@ public class validator_facts : a_generator
                 Id = Id("applicability"), Subject = Validator, Evidence = At("Validation/RegisterAccountValidator.cs"),
                 Definition = new() { Target = Target, Validator = Validator }
             },
-            Entry(Method), Activation(Method)
+            Entry(Method)
         ];
-        if (multipleEntries)
-        {
-            facts = activateBoth ? [.. facts, Entry(OtherMethod), Activation(OtherMethod)] : [.. facts, Entry(OtherMethod)];
-        }
-
-        Result = Generator.Generate(Snapshot(Completed(Adapter, facts)), new ScreenplayGenerationOptions { Domain = "Banking" });
-    }
-
-    protected IEnumerable<GenerationFactRecord> Applications => Result.AdapterRun.Derivation.Facts.Where(record => record.Fact is ValidatorApplicationFact);
-
-    protected IEnumerable<ValidationRuleSyntax> Rules => Result.Application.Modules.SelectMany(module => module.Features)
-        .SelectMany(feature => feature.Slices).SelectMany(slice => slice.Commands).Single().Validations
-        .OfType<DeclarativeValidateSyntax>().SelectMany(validation => validation.Rules);
 
     EntryPointFact Entry(SubjectId method) => new()
     {
