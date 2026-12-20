@@ -61,6 +61,7 @@ public sealed record GenerationReportResult
     public GenerationReport? Report { get; init; }                          // null when emission was refused.
     public ImmutableArray<byte> CanonicalBytes { get; init; } = [];
     public GenerationReportFingerprint? ReportBytes { get; init; }          // Detached; never part of CanonicalBytes.
+    public required GenerationReportProducer Producer { get; init; }        // Detached package versions; never part of CanonicalBytes.
     public ImmutableArray<GenerationDiagnostic> Refusals { get; init; } = [];
     public ImmutableArray<GenerationReportMessage> Presentation { get; init; } = []; // Non-canonical prose keyed by observation id.
 }
@@ -86,6 +87,8 @@ Design rules:
 
 The document has the following top-level members. They are listed here in canonical (sorted) order.
 
+Package versions are not in the document. The `generation` and `screenplay` package versions (without `+build` metadata) are returned separately as `GenerationReportResult.Producer`, and the CLI envelope records them. Keeping them out makes "same input, same bytes" hold across patch releases.
+
 | Member | Type | Content |
 | --- | --- | --- |
 | `adapters` | array of adapter | Every `AdapterRunRecord`, whether considered, probed, executed or not |
@@ -93,7 +96,6 @@ The document has the following top-level members. They are listed here in canoni
 | `fingerprints` | object | `generatedSource`, `realization` and `semantic`, each a fingerprint object |
 | `meaning` | array of meaning | Represented portable business semantics only |
 | `observations` | array of observation | Diagnostics projected without prose |
-| `producer` | object | `generation` and `screenplay` package versions, without `+build` metadata |
 | `projects` | array of project | The distinct `SourceFileIdentity.Project` values that the report references |
 | `rules` | array of rule | Every `GenerationDerivationRuleRecord` |
 | `schema` | string | The constant `cratis.screenplay.generation.report` |
@@ -165,7 +167,13 @@ Optional members are omitted when they are absent. Collections are always presen
     - `{adapter: {id, version}, stage}`, where `stage` is `probe`, `execution`, `contribution` or `admission`.
     - `{rule: {id, version}}` for a derivation rule.
     - `{stage}`, where `stage` is `host`, `resolution`, `lowering`, `verification` or `disposition`.
-  - The projector reads `producer` from the collection each diagnostic came from, before any `CanonicalDiagnostics` merge. For example, `AdapterProbeBlocked.Diagnostics` and `AdapterRunRecord.Execution.Diagnostics` give `probe` and `execution`, and `AdapterRunSnapshot.Diagnostics` gives `host`. This matters because `DotNetAdapterDiagnostics.Error` names the adapter only in its message, which the canonical bytes exclude. A diagnostic that the pipeline passes through unchanged, such as contribution diagnostics fed to the resolver, keeps its original producer and is listed once.
+  - The projector reads `producer` from the collection each diagnostic came from, before any `CanonicalDiagnostics` merge. `AdapterProbeBlocked.Diagnostics` gives `probe`, and `AdapterRunRecord.Execution.Diagnostics` gives `execution`. This matters because `DotNetAdapterDiagnostics.Error` names the adapter only in its message, which the canonical bytes exclude.
+  - `AdapterRunSnapshot.Diagnostics` is an aggregate, not a host-only array. `DotNetAdapterRunner` copies every probe and execution diagnostic into it (`DiagnosticsFrom`) next to its project and host diagnostics, and the snapshot contract does not record where each entry came from. The projector does not change the runner or the contract. It reconciles the aggregate against the per-record collections instead:
+    - The match key is the full diagnostic key `Canonical.Diagnostic`, which covers severity, code, display path, range, subject and message.
+    - A snapshot entry whose key equals the key of some record's probe or execution diagnostic is a copy. It is dropped, and the record-level entry or entries carry the producer.
+    - Every other snapshot entry gets `producer {stage: host}`.
+    - Matching includes the message, which names the adapter, so copies are attributed exactly. A host diagnostic that is textually identical to an adapter diagnostic would be absorbed into it. This is accepted and recorded.
+  - The pipeline passes some diagnostics through unchanged, such as contribution diagnostics fed to the resolver, or runner diagnostics added again by `ScreenplayDefinitionGenerator.RunnerDiagnostics`. These are reconciled the same way against their originating collection, so each one keeps its original producer and is listed once.
   - `code` is a `GEN` code, or `admission.<camelCaseCode>` for an admission diagnostic.
   - `severity`, `outcome?`, `purpose`, `category` and `disposition` are as described above.
   - `facts` holds the direct links from `GenerationDiagnostic.Facts`.
@@ -178,10 +186,15 @@ Optional members are omitted when they are absent. Collections are always presen
   - `SourceRange.Path`, the display path, is never written.
 - **meaning** has these members:
   - `kind` is one of `concept`, `command`, `event`, `query`, `readModel`, `reducer` or `specification`. These are the kinds Generation lowers today (`LoweringSupport.CanLower`, `ConceptLowering`, `SpecificationSyntaxLowerer`).
+  - Slice-owned kinds have a required `sliceKind` member (`stateChange`, `stateView`, `automation` or `translate`, from `SliceSyntax.Type`). `SliceLowering.BuildModule` emits the slice kind separately from the slice name, and the id contains only the name. A change to the kind alone therefore still changes the meaning.
   - `id` is `<kind>:<scope>.<Name>`. For slice-owned kinds, `<scope>` is `<Module>[.<Feature>...].<Slice>`. Concepts are application-level (`ScreenplayLowerer.Lower` puts them on `ApplicationSyntax`, not in a module), so a concept id is `concept:<Name>` and has no scope.
   - Every segment must be a Screenplay identifier containing no `.` or `:`. Otherwise emission is refused. Two declarations with the same id also cause a refusal.
   - `definition` is an immutable value tree (`GenerationReportValue`).
-  - The meaning is projected from the verified, lowered `ApplicationSyntax`. Every `FileReferenceSyntax` and syntax location is dropped. A `PerformerSyntax` that carries only a file reference is dropped too, because `ArtifactLowering` creates one only when `ArtifactDefinition.File` is set. Meaning entries never contain a `SubjectId`, `FactId`, adapter, file or evidence.
+  - The meaning is projected from the verified, lowered `ApplicationSyntax`. Every `FileReferenceSyntax` and syntax location is dropped. Wrappers that exist only because of a file are dropped too:
+    - The query `PerformerSyntax`, which `ArtifactLowering.BuildQuery` creates only when `ArtifactDefinition.File` is set.
+    - The command `HandlerSyntax`, which `ArtifactLowering.BuildCommand` creates only when there is a file, and only when there are no declarative produces or there is imperative production.
+    - The file on each `ReducerRuleSyntax`. The rule itself is kept.
+  - Whether a declaration is realized by a file is a realization fact, not meaning. Imperative production that is lowered only through the handler therefore shows up as facts with disposition `represented` and no meaning link. Open question 11 asks whether it should instead appear in meaning as a file-free `imperative: true` flag. Meaning entries never contain a `SubjectId`, `FactId`, adapter, file or evidence.
   - Every array inside `definition` is declared either ordered or set-like (see the next section). The writer refuses an array that the schema does not classify. The full field list for each kind is fixed, together with the conformance vectors, in the meaning-projector wave.
   - Linking a fact to a meaning entry needs an internal addition to `ScreenplayLoweringCoverage` that records the declaration produced for each lowered key.
 
@@ -227,7 +240,7 @@ The example is a tiny model: one project, one adapter, one lowered event, one de
   },
   "meaning": [
     { "definition": { "properties": [{ "name": "Name", "type": "String" }] },
-      "id": "event:Catalog.AddItem.ItemAdded", "kind": "event" }
+      "id": "event:Catalog.AddItem.ItemAdded", "kind": "event", "sliceKind": "stateChange" }
   ],
   "observations": [
     { "category": "uncertainty", "code": "GEN0039", "disposition": "notRepresented",
@@ -236,7 +249,6 @@ The example is a tiny model: one project, one adapter, one lowered event, one de
       "outcome": "unsupported", "producer": { "stage": "lowering" }, "purpose": "businessMeaning", "severity": "warning",
       "subject": "Shop.Catalog:Shop.Catalog.AddItem.ItemAdded" }
   ],
-  "producer": { "generation": "0.18.0", "screenplay": "7.31.0" },
   "projects": [{ "id": "Shop.Catalog" }],
   "rules": [
     { "id": "cratis.screenplay.type-use-binding", "inputs": ["arc:Shop.Catalog:ItemAdded.Name:type"],
@@ -280,6 +292,9 @@ The writer refuses any array this table does not classify. Changing a classifica
 | `observations` | Set: `id` | Collapse (identical canonical content, including `producer`) |
 | `meaning[].definition.properties`, and query `parameters` | Ordered: authored member order. `Canonical.Artifact` keeps `ArtifactDefinition.Properties` in order. | Kept |
 | `meaning[].definition.produces` (command) | Set: event id (`ArtifactLowering.BuildCommand` sorts them) | Collapse |
+| `meaning[].definition.reads` (command) | Set: `readModel` id, then `sourceMember` (absent sorts first). `LoweringContext.RelationshipsFrom` orders them by relationship key, not by authored order. | Collapse |
+| `meaning[].definition.rules` (reducer) | Set: event id (`ArtifactLowering.BuildReducer` sorts and de-duplicates them) | Collapse |
+| `meaning[].definition.values` (enum concept) | Ordered: declaration order (`ConceptRepresentationDefinition.EnumerationValues`). Each entry is `{name, number?}`, so `EnumerationNumbers` is paired with its value by index rather than kept as a parallel array. | Refuse a duplicate name |
 | `meaning[].definition.attributes` (concept) | Set: attribute name (`ConceptLowering` sorts them) | Refuse |
 | `meaning[].definition.validations` (concept) | Set: rule identity (`ConceptLowering` sorts them) | Refuse |
 | `meaning[].definition.scenarios` (specification) | Set: scenario name | Refuse |
@@ -309,7 +324,7 @@ The fingerprints are versioned independently. Each one is `{algorithm, version, 
 | `generatedSource` (`play-utf8-sha256`, v1) | SHA-256 of the exact UTF-8 bytes of `GeneratedScreenplayDefinition.Source`, without normalization | In the report |
 | `reportBytes` (`report-sha256`, v1) | SHA-256 of `CanonicalBytes` | Detached, in `GenerationReportResult.ReportBytes` |
 
-The semantic and realization fingerprints exclude the top-level `producer`, `schema` and `schemaVersion`. Fact and observation `producer` members are part of the realization fingerprint. A Generation release or an additive schema change therefore moves neither of them, unless the projected content changes. A minor schema version bump can move the report-byte fingerprint.
+The semantic and realization fingerprints exclude `schema` and `schemaVersion`, and package versions are not in the document at all. Fact and observation `producer` members are part of the realization fingerprint. A Generation release or an additive schema change therefore moves neither fingerprint, unless the projected content changes. A minor schema version bump can move the report-byte fingerprint.
 
 The semantic fingerprint is a function of the represented meaning only. The guarantee is therefore conditional: the fingerprint does not move for any input change that leaves the represented meaning unchanged. It does **not** claim that technical inputs can never affect meaning. Derivation can turn a technical input into a meaning change. For example, `SourcePlacementCandidateDerivation` uses the evidence strength of `ArtifactSourcePlacementCandidateFact` (a realization fact) to choose the semantic slice kind, or to emit no placement at all. When that happens the represented meaning changes and the fingerprint moves, which is correct.
 
@@ -329,7 +344,7 @@ Screenplay 7.31.0 already exposes `ExecutableSemanticModel.Revision`, a determin
 
 **v1 explicitly defers ESM binding.** The reasons are:
 
-- `SemanticModelBinder.Bind` needs a `SemanticDocumentSet` with a `SemanticIdentityCatalog` and attachment contents, and Generation has neither for its in-memory document.
+- `SemanticModelBinder.Bind` needs a `SemanticDocumentSet` with an authoritative `SemanticIdentityCatalog`, and Generation has no catalog for its in-memory document. Attachment contents are optional (`SemanticDocumentSet.Create(documents, identityCatalog)`), so attachments are not what blocks binding.
 - The parameterless binder reads the current UTC year, so binding is deterministic only with an explicit assessment year.
 - I have not verified that `Revision` is unaffected by changes that touch only file references or attachments. That is exactly the property the semantic fingerprint needs, and ESM carries implementation attachments.
 - Binding would add a new failure mode to every `Generate` call.
@@ -347,7 +362,7 @@ The recommended policy has these parts:
 - **Writers.** A Generation release writes exactly one schema version. It never emits `unknown` for a dimension. It refuses instead.
 - **Deprecation.** A deprecated member is still written, and documented as deprecated, until the next major version. Removing it is a major change.
 - **Fingerprints.** Changing the input or algorithm of one fingerprint bumps that fingerprint's `version` and no other fingerprint's. Fingerprint values are part of the canonical bytes, so the change also needs a schema minor bump. That follows from the byte rule above, and the fingerprint object keeps its shape. It is never a major bump. A reader comparing across the change sees different versions and treats the values as incomparable.
-- **Package SemVer.** A schema major version ships only in a breaking package release, labelled `breaking-change` while the package is at 0.x. A schema minor version ships in a package minor release. A patch release must not change canonical bytes for the same input, except to fix a documented defect that the release notes call out.
+- **Package SemVer.** A schema major version ships only in a breaking package release, labelled `breaking-change` while the package is at 0.x. A schema minor version ships in a package minor release. A patch release must not change canonical bytes for the same input, except to fix a documented defect that the release notes call out. This guarantee has no exemption for producer metadata, because package versions are not in the canonical bytes.
 - **Published contract.** This page, the JSON Schema file (**proposed**) and pinned conformance vectors (**proposed**) together form the contract. CI runs the vectors and fails when none load.
 
 Rejected alternatives:
@@ -368,10 +383,13 @@ Specs go under `Source/DotNET/Generation.Specs/for_GenerationReport/` (**propose
 | `when_permuting_inputs` | `should_produce_identical_canonical_bytes` and `should_produce_identical_fingerprints`, with adapters, contribution facts, projects and diagnostics permuted (parameterized) |
 | `when_changing_only_realization` | `should_keep_the_meaning_array`, `should_keep_the_semantic_fingerprint` and `should_change_the_realization_fingerprint`. The parameterized changes are a file value, an evidence range, the evidence strength where placement is unaffected, an adapter version, `FactId` and `SubjectId` renames, and an added realization-only fact |
 | `when_evidence_changes_represented_placement` | `should_change_the_meaning_array` and `should_change_the_semantic_fingerprint`. Changing the strength of an `ArtifactSourcePlacementCandidateFact` changes the slice kind, or removes the placement |
-| `when_changing_represented_meaning` | `should_change_the_semantic_fingerprint` (a renamed event property) |
+| `when_changing_represented_meaning` | `should_change_the_semantic_fingerprint`. The parameterized cases are a renamed event property, a slice kind change with the same slice name, and a reordered enum value |
+| `when_realization_files_are_absent_or_present` | `should_produce_the_same_meaning_array` and `should_keep_the_semantic_fingerprint`, for a query (performer), a command with and without produces (handler), and a reducer rule. Only the realization fingerprint moves |
 | `when_projecting_lineage` | `should_list_each_final_direct_and_derived_fact_once`, `should_resolve_every_input_by_fact_id`, `should_link_observations_directly_and_through_lineage` and `should_keep_mixed_slice_fallback_evidence` |
+| `when_snapshot_diagnostics_aggregate_record_diagnostics` | `should_attribute_each_copy_to_its_adapter_stage` and `should_not_emit_a_host_duplicate`. The cases are the shape `DotNetAdapterRunner` produces, plus a genuine host diagnostic |
 | `when_several_adapters_fail` | `should_keep_one_observation_per_adapter_producer`. Two adapters raise the same runner code, and the adapter appears only in the message |
 | `when_identities_are_unsafe` | `should_refuse_emission`, `should_return_no_bytes` and `should_return_the_unchanged_definition`. The parameterized cases are a rooted or drive or `..` realization file, a non-NFC subject, control characters, a duplicate `FactId` across adapters, and a dangling input |
+| `when_only_the_package_version_changes` | `should_keep_canonical_bytes_and_every_fingerprint` and `should_report_the_new_version_in_producer` |
 | `when_excluding_prose` | `should_not_contain_messages_explanations_or_probe_descriptions` (sentinel strings in every prose field), plus `should_keep_canonical_bytes_and_every_fingerprint` when only prose changes |
 | `when_ordering_collections` | `should_keep_ordered_arrays_in_authored_order` and `should_sort_set_like_arrays`, including arrays nested in `meaning[].definition` |
 | `when_generating_a_report` | `should_return_the_same_definition_as_generate` |
@@ -398,6 +416,23 @@ The work should be delivered in this order:
 5. **Classification tables.** Do you approve the purpose-by-family table, and which `GEN` codes count as `eventModelGap`? Until you decide, the classification table has no `eventModelGap` entries.
 6. **Duplicate identities and unlocated ranges.** Admission rejects duplicate `FactId` values within one contribution (`DuplicateFactId`). I did not find a check across adapters on `main`. Should the report refuse such duplicates (recommended), or key facts by producer and id? Separately, should an authored range without a `SourceFileIdentity` omit `file` (recommended) or be refused?
 7. **Meaning definition type.** Should `definition` be a generic immutable value tree (recommended for v1), or typed records for each declaration kind?
-8. **Producer versions.** Should the `producer` versions stay inside the canonical bytes (recommended), or move to the CLI envelope?
+8. **Producer versions.** This design keeps package versions out of the canonical bytes. They are returned as `GenerationReportResult.Producer` and recorded in the CLI envelope. Do you agree, or should a patch release be allowed to change the bytes for identical input?
 9. **Reader.** Should v1 ship a public observational reader, or only the writer, the JSON Schema and vectors (recommended)?
 10. **Contract location.** Should the JSON Schema and vectors live in this repository (recommended) or in a shared contracts location? Also, what fragment name should the CLI envelope register?
+11. **Imperative production.** Should a command whose production is lowered only through its file-backed handler stay out of meaning (current design), or appear in meaning as a file-free `imperative: true` flag?
+
+## Review record
+
+An independent reviewer checked this design in two rounds. Each finding below was verified against the source on `main` (and Screenplay v7.31.0) before it was resolved.
+
+| # | Finding | Resolution |
+| --- | --- | --- |
+| 1.1 | Screenplay already exposes `ExecutableSemanticModel.Revision`, but the verifier returns syntax | Claim corrected. ESM binding is deferred in v1, with reasons, and remains a possible minor-version addition (open question 1) |
+| 1.2 | Semantic invariance was overstated: evidence strength drives placement | The guarantee is now conditional on unchanged represented meaning. Tests cover both sides |
+| 1.3 | RFC 8785 does not sort arrays, and meaning ids lacked a concept scope | Every array is classified as ordered or set-like, and unclassified arrays are refused. Concepts use `concept:<Name>` |
+| 1.4 | Mixed-slice fallback evidence and the runner's adapter attribution were lost | Added `lineageEvidence`, lineage `evidence` and a typed observation `producer` that is part of the id |
+| 1.5 | A fingerprint version bump conflicted with the schema rule, and the prose test conflicted with the exclusion | A fingerprint change also needs a schema minor bump. Prose changes keep the bytes and every fingerprint |
+| 2.1 | `AdapterRunSnapshot.Diagnostics` already contains copies of the record diagnostics | Copies are reconciled by `Canonical.Diagnostic` key and attributed to their record stage. Only unmatched entries are `host` |
+| 2.2 | Command reads, reducer rules, enum values and numbers, and the slice kind were unspecified | Added order and keys for each, `{name, number?}` enum entries, and a required `sliceKind` |
+| 2.3 | The command handler is created only from a file | File-only handler and performer wrappers and the reducer rule file are stripped. Added a test for absent and present files (open question 11) |
+| 2.4 | Package versions broke "same input, same bytes" on patch releases, and attachment contents are optional | Package versions moved out of the canonical bytes into `GenerationReportResult.Producer`. The ESM note now says attachments are optional |
