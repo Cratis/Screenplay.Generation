@@ -518,7 +518,9 @@ The resolver retains declarations and evidence in `Graph.BackendScopes`. Missing
 
 **Backend scope is provenance, not executable Screenplay storage semantics.** Current `.play` cannot express store registration or event-model scope. Noncolliding structural syntax is compiler-verified, but affected emitted facts are `PartiallyLowered` (4), with the located `BackendScopeNotSupported` diagnostic. Scope and usage declarations remain `ProvenanceOnly`; they are not fictitious syntax. Scope never invents modules, slices, filenames, `eventsource`, or `sink` declarations. Distinct occurrences that would erase to the same emitted name/kind in the same module/feature/slice namespace are all omitted with `BackendScopeOutputCollision` (Error); `IsSuccess` is false. Host-selected distinct namespaces remain valid. No occurrence is renamed, merged, moved, or chosen arbitrarily.
 
-Scope diagnostics are `UnknownBackendScope` (GEN0059), `ConflictingBackendScope` (GEN0060), `AmbiguousBackendScopeOwnership` (GEN0061), `BackendScopeNotSupported` (GEN0062), `BackendScopeOutputCollision` (GEN0063), and `InvalidBackendScopeUsage` (GEN0064). The language follow-up is [Cratis/Screenplay#1352](https://github.com/Cratis/Screenplay/issues/1352); this package adds no `.play` grammar.
+Scope diagnostics are `UnknownBackendScope` (GEN0059), `ConflictingBackendScope` (GEN0060), `AmbiguousBackendScopeOwnership` (GEN0061), `BackendScopeNotSupported` (GEN0062), `BackendScopeOutputCollision` (GEN0063), and `InvalidBackendScopeUsage` (GEN0064). This package adds no `.play` grammar.
+
+Screenplay decided not to add a store or event-model construct ([decision 0212](https://github.com/Cratis/Screenplay/blob/main/decisions/0212-backend-store-scope-is-the-application-boundary.md)). One Screenplay application is one event store and one event model. A separate document store is a named `sink`, and a separate event store or event model is a separate application reached through public events. Backend scope therefore stays provenance only, and GEN0062 and GEN0063 remain the permanent reports for scope that `.play` cannot express.
 
 ### Join independently proved artifact usage
 
