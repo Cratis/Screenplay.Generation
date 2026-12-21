@@ -47,6 +47,9 @@ static class DomainFactAdmissionValidator
             case ConceptValidationRuleFact validation:
                 ConceptFactAdmissionValidator.Validate(validation, path, context);
                 break;
+            case ValidatorDeclarationFact or ValidatorApplicabilityFact or ValidationActivationFact:
+                ValidatorFactAdmissionValidator.Validate(fact, path, context);
+                break;
             default:
                 ValidateSpecificationFamily(fact, path, context);
                 break;

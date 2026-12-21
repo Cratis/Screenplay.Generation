@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using Cratis.Screenplay.Diagnostics;
+using Cratis.Screenplay.Syntax;
 using Cratis.Screenplay.Syntax.Specifications;
 
 namespace Cratis.Screenplay.Generation;
@@ -47,6 +48,9 @@ internal sealed class LoweringContext(
 
     public LoweringSink Sink { get; } = sink;
 
+    public static SubjectId? CompositeSubject(TypeReferenceDefinition type) =>
+        type.Scope is null && type.TargetArtifactKind is null or ArtifactKind.CompositeType ? type.Subject : null;
+
     public RelationshipDefinition[] RelationshipsFrom(ArtifactKey source, RelationshipKind kind) =>
     [
         .. _relationships
@@ -57,22 +61,14 @@ internal sealed class LoweringContext(
     public string? ArtifactName(SubjectId subject, ArtifactKind kind, BackendScopeKey? scope = null) =>
         _artifacts.FirstOrDefault(_ => _.Key.Subject == subject && _.Key.Kind == kind && _.Key.Scope == scope)?.Name;
 
-    public string TypeName(TypeReferenceDefinition type)
-    {
-        if (type.Subject is not { } subject || type.Scope is not null)
-        {
-            return type.Name;
-        }
-
-        if (type.TargetArtifactKind is null or ArtifactKind.Concept && conceptNames.TryGetValue(subject.Value, out var conceptName))
-        {
-            return conceptName;
-        }
-
-        return type.TargetArtifactKind is null or ArtifactKind.CompositeType && compositeNames.TryGetValue(subject.Value, out var compositeName)
+    public string TypeName(TypeReferenceDefinition type) => ConceptTypeName(type) ??
+        (CompositeSubject(type) is { } subject && compositeNames.TryGetValue(subject.Value, out var compositeName)
             ? compositeName
-            : type.Name;
-    }
+            : type.Name);
+
+    public string TypeNameWithoutComposite(TypeReferenceDefinition type) => ConceptTypeName(type) ?? type.Name;
+
+    public ValidateSyntax[] ValidationsFor(ArtifactDefinition command) => ValidatorLowering.BuildValidations(graph, command, Sink);
 
     public SpecificationSyntax[] SpecificationsFor(ArtifactPlacement placement) =>
         SpecificationSyntaxLowerer.Lower(
@@ -80,4 +76,10 @@ internal sealed class LoweringContext(
             placement,
             artifact => ArtifactName(artifact.Subject, artifact.Kind, artifact.Scope),
             Sink);
+
+    string? ConceptTypeName(TypeReferenceDefinition type) =>
+        type.Subject is { } subject && type.Scope is null && type.TargetArtifactKind is null or ArtifactKind.Concept &&
+        conceptNames.TryGetValue(subject.Value, out var conceptName)
+            ? conceptName
+            : null;
 }

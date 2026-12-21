@@ -39,6 +39,10 @@ internal static class GenerationFactDomainDescription
         EntryPointInputTransferFact => "entry input transfer",
         EntryPointFact => "entry point",
         RelationshipFact => "relationship",
+        ValidatorDeclarationFact => "validator declaration",
+        ValidatorApplicabilityFact => "validator applicability",
+        ValidationActivationFact => "validation activation",
+        ValidatorApplicationFact => "validator application",
         _ => GenerationFactConceptDescription.DomainFamily(fact)
     };
 }

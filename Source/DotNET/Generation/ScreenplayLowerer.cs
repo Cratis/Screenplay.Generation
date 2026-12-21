@@ -58,20 +58,23 @@ public sealed class ScreenplayLowerer
             !artifactsWithMissingConceptReferences.Contains(Structural.ArtifactKey(definition.Key))).ToArray();
         var emittedCompositeNames = composites.ToDictionary(definition => definition.Key.Subject.Value, definition => definition.Name, StringComparer.Ordinal);
         var context = new LoweringContext(graph, conceptNames, emittedCompositeNames, sink);
-        var compositeTypes = CompositeTypeLowering.Lower(composites, context);
         OmitUnplaced(graph, definitions, placements, sink);
         var artifacts = PlaceArtifacts(graph, definitions, placements, artifactsWithMissingConceptReferences);
         OmitUnsupported(graph, artifacts, sink);
+        var supportedArtifacts = artifacts.Where(_ => CanLower(_.Definition.Key.Kind)).ToArray();
+        CompositeTypeLowering.OmitCaptures(composites, SliceLowering.TypeReferenceOwners(supportedArtifacts, context), emittedCompositeNames, context);
+        var compositeTypes = CompositeTypeLowering.Lower(
+            [.. composites.Where(_ => emittedCompositeNames.ContainsKey(_.Key.Subject.Value))], context);
 
         ModuleSyntax[] modules =
         [
-            .. artifacts
-                .Where(_ => CanLower(_.Definition.Key.Kind))
+            .. supportedArtifacts
                 .GroupBy(_ => _.Placement.Module, StringComparer.Ordinal)
                 .OrderBy(_ => _.Key, StringComparer.Ordinal)
                 .Select(_ => SliceLowering.BuildModule(_.Key, _, context))
         ];
 
+        ValidatorLowering.OmitUnavailableTargets(graph, sink);
         return new()
         {
             Application = new ApplicationSyntax(

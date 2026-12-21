@@ -93,6 +93,13 @@ static class GenerationFactDiscriminatorValidator
             case ConceptRepresentationFact or ConceptAttributeFact or ConceptValidationRuleFact:
                 ValidateConceptFamily(fact, diagnostics);
                 break;
+            case ValidatorDeclarationFact or ValidatorApplicabilityFact or ValidationActivationFact:
+                if (!GenerationFactOtherFamilyDiscriminators.ValidatorFamilySupported(fact))
+                {
+                    diagnostics.Add(ValidatorApplicationDerivation.Unsupported(fact, "has unsupported validator input, ownership, or source evidence"));
+                }
+
+                break;
             case SpecificationScenarioFact or SpecificationStepFact or SpecificationValueFact:
                 ValidateSpecificationFamily(fact, diagnostics);
                 break;

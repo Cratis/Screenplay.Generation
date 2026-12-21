@@ -18,8 +18,7 @@ internal static class ArtifactLowering
             .Where(_ => _.Key.Discriminator == "imperative")
             .ToArray();
         var hasImperativeProduction = imperativeProductionRelationships.Length > 0;
-        var loweredProductionRelationships = productionRelationships
-            .Where(_ => !hasImperativeProduction && _.Key.Discriminator != "imperative")
+        var loweredProductionRelationships = EmittedProductions.Of(productionRelationships)
             .Select(_ => (Relationship: _, Name: context.ArtifactName(_.Key.Target, ArtifactKind.Event, _.Key.TargetScope)))
             .Where(_ => _.Name is not null)
             .ToArray();
@@ -52,7 +51,7 @@ internal static class ArtifactLowering
             definition.Name,
             definition.Properties.Select(_ => BuildProperty(_, context)),
             null,
-            [],
+            context.ValidationsFor(definition),
             produces,
             handler,
             Generated,
@@ -63,9 +62,7 @@ internal static class ArtifactLowering
     public static QuerySyntax? BuildQuery(ArtifactDefinition definition, LoweringContext context)
     {
         var returns = context.RelationshipsFrom(definition.Key, RelationshipKind.Returns);
-        var returnType = returns.Length == 1
-            ? context.ArtifactName(returns[0].Key.Target, ArtifactKind.ReadModel, returns[0].Key.TargetScope)
-            : null;
+        var returnType = QueryReturnType(returns, context);
         if (returnType is null)
         {
             Omit(context, definition, $"Query '{definition.Name}' was omitted because it does not return exactly one known read model");
@@ -143,6 +140,10 @@ internal static class ArtifactLowering
 
         return new(definition.Name, readModel, rules, Generated, definition.Description);
     }
+
+    internal static string? QueryReturnType(RelationshipDefinition[] returns, LoweringContext context) => returns.Length == 1
+        ? context.ArtifactName(returns[0].Key.Target, ArtifactKind.ReadModel, returns[0].Key.TargetScope)
+        : null;
 
     internal static PropertySyntax BuildProperty(PropertyDefinition property, LoweringContext context) => new(
         property.Name,

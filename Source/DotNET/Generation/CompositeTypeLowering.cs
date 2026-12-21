@@ -38,6 +38,38 @@ internal static class CompositeTypeLowering
         return (candidates.ToDictionary(_ => _.Key, _ => _.Value.Name, StringComparer.Ordinal), subjects);
     }
 
+    public static void OmitCaptures(
+        IReadOnlyList<ArtifactDefinition> candidates,
+        IEnumerable<ArtifactDefinition> artifactOwners,
+        Dictionary<string, string> emittedNames,
+        LoweringContext context)
+    {
+        if (candidates.Count == 0)
+        {
+            return;
+        }
+
+        // Check the fallback spelling once: removing a composite can expose a plain name,
+        // but cannot change a name resolved to an emitted concept.
+        var references = candidates.Concat(artifactOwners)
+            .SelectMany(owner => owner.Properties.Select(property => (Owner: owner.Name, Property: property)))
+            .ToLookup(reference => context.TypeNameWithoutComposite(reference.Property.Type), StringComparer.Ordinal);
+        foreach (var candidate in candidates)
+        {
+            var conflicts = references[candidate.Name]
+                .Where(reference => LoweringContext.CompositeSubject(reference.Property.Type) != candidate.Key.Subject)
+                .Select(reference => DescribeCapture(candidate.Name, reference.Owner, reference.Property))
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal)
+                .ToArray();
+            if (conflicts.Length > 0)
+            {
+                ReportConflict([candidate], conflicts, context.Sink);
+                emittedNames.Remove(candidate.Key.Subject.Value);
+            }
+        }
+    }
+
     public static TypeSyntax[] Lower(IReadOnlyList<ArtifactDefinition> definitions, LoweringContext context) =>
     [
         .. definitions
@@ -99,21 +131,35 @@ internal static class CompositeTypeLowering
                 continue;
             }
 
-            var subjects = string.Join(", ", definitions.Select(_ => $"'{_.Key.Subject.Value}'"));
-            var diagnostic = new GenerationDiagnostic
-            {
-                Code = GenerationDiagnosticCodes.ConflictingCompositeTypeName,
-                Severity = GenerationDiagnosticSeverity.Error,
-                Outcome = GenerationDiagnosticOutcome.Conflict,
-                Subject = definitions[0].Key.Subject,
-                Message = $"Composite name '{group.Key}' for subjects {subjects} conflicts with {string.Join(", ", conflicts)}"
-            };
-            sink.Diagnostics.Add(diagnostic);
+            ReportConflict(definitions, conflicts, sink);
             foreach (var definition in definitions)
             {
                 candidates.Remove(definition.Key.Subject.Value);
-                sink.Coverage.Conflicted(GenerationFactSemanticKey.Artifact(definition), diagnostic);
             }
+        }
+    }
+
+    static string DescribeCapture(string name, string owner, PropertyDefinition property)
+    {
+        var target = property.Type.Subject is { } subject ? $"for subject '{subject.Value}'" : "with no subject";
+        return $"type reference '{name}' {target} on '{owner}.{property.Name}'";
+    }
+
+    static void ReportConflict(ArtifactDefinition[] definitions, IReadOnlyList<string> conflicts, LoweringSink sink)
+    {
+        var subjects = string.Join(", ", definitions.Select(_ => $"'{_.Key.Subject.Value}'"));
+        var diagnostic = new GenerationDiagnostic
+        {
+            Code = GenerationDiagnosticCodes.ConflictingCompositeTypeName,
+            Severity = GenerationDiagnosticSeverity.Error,
+            Outcome = GenerationDiagnosticOutcome.Conflict,
+            Subject = definitions[0].Key.Subject,
+            Message = $"Composite name '{definitions[0].Name}' for subjects {subjects} conflicts with {string.Join(", ", conflicts)}"
+        };
+        sink.Diagnostics.Add(diagnostic);
+        foreach (var definition in definitions)
+        {
+            sink.Coverage.Conflicted(GenerationFactSemanticKey.Artifact(definition), diagnostic);
         }
     }
 

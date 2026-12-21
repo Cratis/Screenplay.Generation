@@ -69,6 +69,11 @@ internal static class GenerationFactDispositionCalculator
             return Omitted(fact, context);
         }
 
+        if (fact is ValidatorApplicationFact && AssociatedDiagnostics(fact, context).Any(diagnostic => diagnostic.Code == GenerationDiagnosticCodes.AdapterEmittedValidatorApplication))
+        {
+            return Omitted(fact, context);
+        }
+
         if (hasConflictingIdentity || IsConflicted(fact, context))
         {
             return Conflicted(fact, context);
@@ -99,6 +104,11 @@ internal static class GenerationFactDispositionCalculator
 
     static GenerationFactRecord? NeutralDisposition(GenerationFact fact, CalculationContext context)
     {
+        if (fact is ValidatorDeclarationFact or ValidatorApplicabilityFact or ValidationActivationFact or ValidatorApplicationFact { Definition.RuleIdentities.Count: 0 })
+        {
+            return Record(fact, GenerationFactDisposition.ProvenanceOnly);
+        }
+
         if (fact is not (TypeUseCompatibilityProjectionFact or TypeUseBindingPolicyFact or ArtifactSourcePlacementCandidateFact or DeclarationInputMemberTargetOmittedFact or TypeUseTargetOmittedFact or BackendScopeFact or ArtifactUsageDeclarationFact or MethodArtifactUsageFact or EntryPointFact or MethodExecutionClassificationFact or MethodFactSupportFact or DeclarationInputMemberDeclarationFact or DeclarationInputMemberTypeUseFact or EntryPointInputTransferFact or MethodDeclarationExecutionFact))
         {
             return null;

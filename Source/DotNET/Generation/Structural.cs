@@ -124,6 +124,33 @@ static class Structural
             definition.Predicate,
             definition.Message);
 
+    public static string ValidatorDeclarationKey(ValidatorDeclarationDefinition definition) =>
+        Node(definition.Validator?.Value, definition.Library);
+
+    public static string ValidatorDeclaration(ValidatorDeclarationDefinition definition) =>
+        Node(
+            ValidatorDeclarationKey(definition),
+            definition.Visibility,
+            definition.Rules is null ? null : Sequence(definition.Rules.OrderBy(rule => rule?.RuleIdentity, StringComparer.Ordinal).ThenBy(ValidatorRule, StringComparer.Ordinal), ValidatorRule));
+
+    public static string? ValidatorRule(ValidatorRuleDefinition? rule) => rule is null ? null :
+        Node(rule.RuleIdentity, rule.Member, Integer((int)rule.Kind), rule.Predicate, rule.Message, rule.ImplementationFile);
+
+    public static string ValidatorApplicabilityKey(ValidatorApplicabilityDefinition definition) =>
+        Node(definition.Validator?.Value, definition.Target?.Subject is null ? null : ArtifactKey(definition.Target));
+
+    public static string ValidationActivationKey(ValidationActivationDefinition definition) =>
+        Node(definition.EntryPoint?.Value, definition.Library);
+
+    public static string ValidationActivation(ValidationActivationDefinition definition) =>
+        Node(ValidationActivationKey(definition), definition.Visibilities is null ? null : Sequence(definition.Visibilities.Order(StringComparer.Ordinal), visibility => visibility));
+
+    public static string ValidatorApplicationKey(ValidatorApplicationDefinition definition) =>
+        Node(definition.Validator?.Value, definition.Target?.Subject is null ? null : ArtifactKey(definition.Target), definition.EntryPoint?.Value);
+
+    public static string ValidatorApplication(ValidatorApplicationDefinition definition) =>
+        Node(ValidatorApplicationKey(definition), definition.RuleIdentities is null ? null : Sequence(definition.RuleIdentities.Order(StringComparer.Ordinal), identity => identity));
+
     public static string SpecificationScenarioKey(SpecificationScenarioKey key) =>
         Node(key.Scenario.Value);
 
@@ -142,13 +169,16 @@ static class Structural
 
     public static string SpecificationStep(SpecificationStepDefinition definition) =>
         Node(
+        [
             SpecificationStepKey(definition.Key),
             Integer((int)definition.Phase),
             Integer((int)definition.Kind),
             definition.Artifact is null ? null : ArtifactKey(definition.Artifact),
             definition.ErrorCode,
             definition.ErrorMessage,
-            Sequence(definition.Values, SpecificationValueKey));
+            Sequence(definition.Values, SpecificationValueKey),
+            .. definition.EventSource is null ? (string[])[] : [SpecificationEventSource(definition.EventSource)]
+        ]);
 
     public static string SpecificationValue(SpecificationValueDefinition definition) =>
         Node(
@@ -252,6 +282,10 @@ static class Structural
         ConceptRepresentationFact => (int)GenerationFactCapability.ConceptRepresentation,
         ConceptAttributeFact => (int)GenerationFactCapability.ConceptAttribute,
         ConceptValidationRuleFact => (int)GenerationFactCapability.ConceptValidationRule,
+        ValidatorDeclarationFact => (int)GenerationFactCapability.ValidatorDeclaration,
+        ValidatorApplicabilityFact => (int)GenerationFactCapability.ValidatorApplicability,
+        ValidationActivationFact => (int)GenerationFactCapability.ValidationActivation,
+        ValidatorApplicationFact => int.MaxValue - 1,
         _ => SpecificationFamily(fact)
     };
 
@@ -382,7 +416,17 @@ static class Structural
         ConceptRepresentationFact representation => Node("concept-representation", ConceptRepresentation(representation.Definition)),
         ConceptAttributeFact attribute => Node("concept-attribute", ConceptAttribute(attribute.Definition)),
         ConceptValidationRuleFact validation => Node("concept-validation-rule", ConceptValidationRule(validation.Definition)),
+        ValidatorDeclarationFact or ValidatorApplicabilityFact or ValidationActivationFact or ValidatorApplicationFact => ValidatorFactDefinition(fact),
         _ => SpecificationFactDefinition(fact)
+    };
+
+    static string ValidatorFactDefinition(GenerationFact fact) => fact switch
+    {
+        ValidatorDeclarationFact declaration => Node("validator-declaration", declaration.Definition is { } definition ? ValidatorDeclaration(definition) : null),
+        ValidatorApplicabilityFact applicability => Node("validator-applicability", applicability.Definition is { } definition ? ValidatorApplicabilityKey(definition) : null),
+        ValidationActivationFact activation => Node("validation-activation", activation.Definition is { } definition ? ValidationActivation(definition) : null),
+        ValidatorApplicationFact application => Node("validator-application", application.Definition is { } definition ? ValidatorApplication(definition) : null),
+        _ => throw new ArgumentOutOfRangeException(nameof(fact))
     };
 
     static string SpecificationFactDefinition(GenerationFact fact) => fact switch
@@ -395,6 +439,12 @@ static class Structural
 
     static string Property(PropertyDefinition property) =>
         Node(property.Name, TypeReference(property.Type), Boolean(property.IsIdentifier));
+
+    static string SpecificationEventSource(SpecificationEventSource source) =>
+        Node(
+            Integer((int)source.Kind),
+            source.Type is null ? null : TypeReference(source.Type),
+            source.Scalar);
 
     static string TypeReference(TypeReferenceDefinition type)
     {

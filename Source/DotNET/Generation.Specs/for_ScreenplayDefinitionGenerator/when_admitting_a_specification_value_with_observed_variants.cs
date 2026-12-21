@@ -23,7 +23,7 @@ public class when_admitting_a_specification_value_with_observed_variants : Speci
         var city = Definition(step, ["address", "city"], SpecificationValueKind.Text, "Oslo");
         var type = typeof(GenerationResolver).Assembly.GetType("Cratis.Screenplay.Generation.SpecificationValueAdmission")!;
         List<ResolvedSpecificationValue> values = [Observe(root), Observe(street), Observe(city)];
-        var admission = Activator.CreateInstance(type, values)!;
+        var admission = Activator.CreateInstance(type, values, new List<GenerationDiagnostic>())!;
         object?[] arguments = [root.Key, step, null];
         _admitted = (bool)type.GetMethod("TryAdmit", BindingFlags.Public | BindingFlags.Instance)!.Invoke(admission, arguments)!;
         _value = (AdmittedSpecificationValue)arguments[2]!;
