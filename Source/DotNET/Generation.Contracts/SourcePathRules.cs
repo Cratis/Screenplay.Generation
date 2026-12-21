@@ -16,6 +16,31 @@ static class SourcePathRules
         IsOrdered(source) &&
         (source.FileIdentity is null || IsFileIdentity(source.FileIdentity));
 
+    public static bool IsPortableRelativePath(string? value)
+    {
+        if (!IsNormalizedPath(value))
+        {
+            return false;
+        }
+
+        var path = value!;
+        if (IsRootedOrBackslashed(path))
+        {
+            return false;
+        }
+
+        var segments = path.Split('/');
+        for (var index = 0; index < segments.Length; index++)
+        {
+            if (!IsPortableSegment(segments[index], index == 0))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     static bool HasPositiveCoordinates(SourceRange source) =>
         source.StartLine >= 1 &&
         source.StartColumn >= 1 &&
@@ -47,31 +72,6 @@ static class SourcePathRules
     static bool IsFileIdentity(SourceFileIdentity identity) =>
         AdapterContributionText.IsNormalized(identity.Project, true) &&
         IsPortableRelativePath(identity.Path);
-
-    static bool IsPortableRelativePath(string? value)
-    {
-        if (!IsNormalizedPath(value))
-        {
-            return false;
-        }
-
-        var path = value!;
-        if (IsRootedOrBackslashed(path))
-        {
-            return false;
-        }
-
-        var segments = path.Split('/');
-        for (var index = 0; index < segments.Length; index++)
-        {
-            if (!IsPortableSegment(segments[index], index == 0))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
 
     static bool IsRootedOrBackslashed(string path) =>
         path[0] == '/' || path.Contains('\\') || IsDriveRooted(path);
