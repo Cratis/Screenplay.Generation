@@ -754,6 +754,23 @@ Non-admitted processing emits `GEN0065` (`Error` / `Unsupported`), identifying t
 
 Hosts must show the diagnostic and stop processing or publication. When an adapter carries the refusal through the existing contribution or adapter-run diagnostics, both `ScreenplayDefinitionGenerator.Generate` overloads preserve it and return `IsSuccess == false`; neither overload itself ingests canonical ESM. Even if a blocked generation result contains source text, the host must not publish it as a recovered definition. No adapter or source provider is automatically wired to this reader yet.
 
+## ESM v6 specification-form recovery disposition
+
+ESM v6 adds controlled occurrence, reactions, clocks, application triggers and capture scenarios ([Cratis/Screenplay#369](https://github.com/Cratis/Screenplay/issues/369), decision 0022). A compiler package that reads these forms does not make Generation able to recover them. The specification facts carry only `Event`, `ReadModel`, `Command`, `Read` and `Error` steps in `Given`/`When`/`Then` order. Admission and lowering accept exactly those.
+
+| v6 form | Fact contract | Admission | Lowering | Disposition |
+| --- | --- | --- | --- | --- |
+| Controlled occurrence | None | Not recognized | None | Unsupported |
+| Reactions | None | Not recognized | None | Unsupported |
+| Clocks | None | Not recognized | None | Unsupported |
+| Application triggers | None | Not recognized | None | Unsupported |
+| Capture scenarios | None | Not recognized | None | Unsupported |
+| Event, read model, command, read and error steps (v1–v5 forms) | Specification facts | Admitted | Lowered | Supported, unchanged |
+
+An adapter must not approximate an unsupported form with the closest supported step. A scenario that depends on one has to be omitted whole. If an adapter can only carry the step as an undefined `SpecificationStepKind`, the resolver reports `GEN0031` for the step and `GEN0037` for the scenario, with the scenario source. No partial scenario is admitted. These diagnostics do not yet name which v6 semantic was omitted, because the facts cannot identify it; naming it requires a fact-contract change that is not part of this disposition.
+
+Reverse recovery and compiler round trips do not prove that a target behaves equivalently to the source. Recovery shows what the authored source declared within the supported contract; it does not execute, schedule or render anything.
+
 ## Test the adapter
 
 Every adapter should prove:
