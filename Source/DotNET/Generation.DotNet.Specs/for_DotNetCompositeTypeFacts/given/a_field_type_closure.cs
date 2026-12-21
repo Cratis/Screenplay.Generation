@@ -24,6 +24,20 @@ public class a_field_type_closure : DotNet.given.a_compilation
 
     protected static INamedTypeSymbol TypeIn(DotNetProjectCompilation project, string name) => TypeNamed(project.Compilation, $"Shapes.{name}");
 
+    protected static KeyValuePair<INamedTypeSymbol, ArtifactKey> Root(DotNetProjectCompilation project, string name, ArtifactKind kind)
+    {
+        var symbol = TypeIn(project, name);
+        return new(symbol, new() { Subject = project.SubjectForType(symbol), Kind = kind });
+    }
+
+    protected static AdapterContribution WithMembers(
+        IEnumerable<KeyValuePair<INamedTypeSymbol, ArtifactKey>> roots,
+        DotNetAnalysisContext context) => new()
+    {
+        Adapter = Adapter,
+        Facts = [.. roots.SelectMany(root => DotNetTypeUseFacts.Emit(root.Key, root.Value, context, new() { Adapter = Adapter, Strength = EvidenceStrength.Exact }))]
+    };
+
     protected static DotNetCompositeTypeClosure Emit(
         DotNetProjectCompilation project,
         IReadOnlySet<SubjectId> declared,
@@ -32,4 +46,33 @@ public class a_field_type_closure : DotNet.given.a_compilation
 
     protected static DotNetCompositeTypeClosure Emit(DotNetProjectCompilation project, params string[] roots) =>
         Emit(project, new HashSet<SubjectId>(), roots);
+
+    protected static GenerationFact[] EmitEvent(
+        KeyValuePair<INamedTypeSymbol, ArtifactKey> root,
+        DotNetProjectCompilation project,
+        DotNetAnalysisContext context,
+        DotNetMemberSurfaceScope scope = DotNetMemberSurfaceScope.Declared)
+    {
+        var (type, artifact) = root;
+        var evidence = DotNetSource.EvidenceFor(type, Adapter, project, EvidenceStrength.Exact);
+        return
+        [
+            new ArtifactDeclarationFact
+            {
+                Id = new() { Value = $"example:{type.Name}:declaration" },
+                Subject = artifact.Subject,
+                Evidence = evidence,
+                Definition = new() { Artifact = artifact, Name = type.Name }
+            },
+            new ArtifactPlacementFact
+            {
+                Id = new() { Value = $"example:{type.Name}:placement" },
+                Subject = artifact.Subject,
+                Evidence = evidence,
+                Artifact = artifact,
+                Placement = new() { Module = "Shapes", Slice = "Trip", SliceKind = GenerationSliceKind.StateChange }
+            },
+            .. DotNetTypeUseFacts.EmitWithSurface(type, artifact, context, evidence, scope)
+        ];
+    }
 }

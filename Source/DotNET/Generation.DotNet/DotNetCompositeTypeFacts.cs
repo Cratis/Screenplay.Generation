@@ -18,8 +18,9 @@ public sealed record DotNetCompositeTypeClosure(IReadOnlyList<GenerationFact> Fa
 public static class DotNetCompositeTypeFacts
 {
     /// <summary>
-    /// Emits the declaration closure of an adapter's already admitted artifact types, without nominating enums or artifacts as values.
+    /// Emits the declaration closure of an adapter's admitted artifact types without nominating enums or artifacts as values.
     /// </summary>
+    /// <remarks>Use <see cref="EmitForArtifacts"/> to declare artifact subjects used as field types.</remarks>
     /// <param name="roots">The exact admitted artifact types.</param>
     /// <param name="declared">The subjects already nominated as concepts or enums.</param>
     /// <param name="context">The analyzed projects establishing authored origin and exact type subjects.</param>
@@ -29,28 +30,62 @@ public static class DotNetCompositeTypeFacts
         IReadOnlyList<INamedTypeSymbol> roots,
         IReadOnlySet<SubjectId> declared,
         DotNetAnalysisContext context,
-        AdapterIdentity adapter)
+        AdapterIdentity adapter) => EmitClosure(ResolveRoots(roots, context), declared, new(context, adapter));
+
+    /// <summary>
+    /// Emits the declaration closure of an adapter's admitted artifacts, including same-name composite declarations for artifacts used as values.
+    /// </summary>
+    /// <param name="roots">Each admitted artifact's source symbol and exact artifact key, including its role and scope.</param>
+    /// <param name="declared">The subjects already nominated as concepts or enums.</param>
+    /// <param name="context">The analyzed projects establishing authored origin and exact type subjects.</param>
+    /// <param name="contribution">The complete contribution before adding the closure, including the effective member facts for the selected surfaces.</param>
+    /// <returns>The canonically ordered declarations, member facts, bindings, and unsupported field-type diagnostics.</returns>
+    public static DotNetCompositeTypeClosure EmitForArtifacts(
+        IReadOnlyList<KeyValuePair<INamedTypeSymbol, ArtifactKey>> roots,
+        IReadOnlySet<SubjectId> declared,
+        DotNetAnalysisContext context,
+        AdapterContribution contribution)
     {
-        var pending = new Queue<SourceType>(roots.Select(type => Resolve(type, context)).OfType<SourceType>()
+        var sourceTypes = ResolveRoots(roots.Select(root => root.Key), context);
+        var artifactFields = new DotNetArtifactFieldUses(roots, context, contribution);
+        return EmitClosure(sourceTypes, declared, new(context, contribution.Adapter, artifactFields));
+    }
+
+    static SourceType[] ResolveRoots(IEnumerable<INamedTypeSymbol> roots, DotNetAnalysisContext context) =>
+    [
+        .. roots.Select(type => Resolve(type, context)).OfType<SourceType>()
             .DistinctBy(type => type.Subject)
-            .OrderBy(type => type.Subject.Value, StringComparer.Ordinal));
-        var rootSubjects = pending.Select(type => type.Subject).ToHashSet();
-        var fieldTypes = new FieldTypeContext(context, adapter, rootSubjects, declared);
-        var visited = rootSubjects.ToHashSet();
-        var facts = new List<GenerationFact>();
+            .OrderBy(type => type.Subject.Value, StringComparer.Ordinal)
+    ];
+
+    static DotNetCompositeTypeClosure EmitClosure(
+        SourceType[] roots,
+        IReadOnlySet<SubjectId> declared,
+        ClosureContext context)
+    {
+        var pending = new Queue<SourceType>(roots);
+        var rootSubjects = roots.Select(type => type.Subject).ToHashSet();
         var diagnostics = new List<GenerationDiagnostic>();
+        var rootUseDiagnostics = new List<RootUseDiagnostic>();
+        var fieldTypes = new FieldTypeContext(context.Analysis, context.Adapter, rootSubjects, declared, diagnostics, rootUseDiagnostics);
+        var emitted = new HashSet<SubjectId>();
+        var facts = new List<GenerationFact>();
         while (pending.TryDequeue(out var owner))
         {
-            foreach (var property in DotNetTypeShapes.PublicReadablePropertiesOf(owner.Symbol))
+            foreach (var field in CompositeFields(owner, fieldTypes))
             {
-                var field = ClassifyField(owner, property, fieldTypes, diagnostics);
-                if (field is not null && visited.Add(field.Subject))
+                if (field.Subject != owner.Subject && emitted.Add(field.Subject))
                 {
-                    EmitComposite(field, context, adapter, facts);
+                    facts.AddRange(EmitComposite(field, context.Analysis, context.Adapter));
                     pending.Enqueue(field);
                 }
             }
         }
+
+        var dualRoles = context.ArtifactFields is { } artifactFields
+            ? EmitDualRoles(roots, new(facts, fieldTypes, artifactFields))
+            : [];
+        diagnostics.AddRange(rootUseDiagnostics.Where(use => !dualRoles.Contains(use.Target)).Select(use => use.Diagnostic));
 
         return new(
             [.. facts.OrderBy(fact => fact.Subject.Value, StringComparer.Ordinal).ThenBy(fact => fact.Id.Value, StringComparer.Ordinal)],
@@ -59,11 +94,23 @@ public static class DotNetCompositeTypeFacts
                 .ThenBy(diagnostic => diagnostic.Message, StringComparer.Ordinal)]);
     }
 
+    static IEnumerable<SourceType> CompositeFields(
+        SourceType owner,
+        FieldTypeContext context)
+    {
+        foreach (var property in DotNetTypeShapes.PublicReadablePropertiesOf(owner.Symbol))
+        {
+            if (ClassifyField(owner, property, context) is { } field)
+            {
+                yield return field;
+            }
+        }
+    }
+
     static SourceType? ClassifyField(
         SourceType owner,
         IPropertySymbol property,
-        FieldTypeContext context,
-        List<GenerationDiagnostic> diagnostics)
+        FieldTypeContext context)
     {
         if (DotNetTypeShapes.Unwrap(property.Type).Terminal is not INamedTypeSymbol terminal)
         {
@@ -72,7 +119,7 @@ public static class DotNetCompositeTypeFacts
 
         if (DotNetSubjectIds.MetadataName(terminal) == "System.TimeOnly")
         {
-            diagnostics.Add(Unsupported(
+            context.Diagnostics.Add(Unsupported(
                 owner,
                 property,
                 context.Adapter,
@@ -88,16 +135,7 @@ public static class DotNetCompositeTypeFacts
 
         if (context.Roots.Contains(field.Subject))
         {
-            if (field.Subject != owner.Subject)
-            {
-                diagnostics.Add(Unsupported(
-                    owner,
-                    property,
-                    context.Adapter,
-                    DotNetFieldTypeDiagnosticCodes.ArtifactUsedAsFieldType,
-                    $"uses artifact '{field.Symbol.Name}' as a field type; an artifact subject is not nominated as a composite value"));
-            }
-
+            ReportLegacyRootUse(owner, property, field, context);
             return null;
         }
 
@@ -106,18 +144,31 @@ public static class DotNetCompositeTypeFacts
             return null;
         }
 
-        if (field.Symbol.IsGenericType)
+        return CheckCompositeShape(owner, property, field, context);
+    }
+
+    static void ReportLegacyRootUse(SourceType owner, IPropertySymbol property, SourceType field, FieldTypeContext context)
+    {
+        if (field.Subject != owner.Subject)
         {
-            diagnostics.Add(Unsupported(
+            context.RootUseDiagnostics.Add(new(field.Subject, Unsupported(
                 owner,
                 property,
                 context.Adapter,
-                DotNetFieldTypeDiagnosticCodes.UnsupportedFieldType,
-                $"uses generic authored type '{field.Symbol.Name}', which Screenplay cannot represent as a composite value"));
-            return null;
+                DotNetFieldTypeDiagnosticCodes.ArtifactUsedAsFieldType,
+                $"uses artifact '{field.Symbol.Name}' as a field type; an artifact subject is not nominated as a composite value")));
+        }
+    }
+
+    static SourceType? CheckCompositeShape(SourceType owner, IPropertySymbol property, SourceType field, FieldTypeContext context)
+    {
+        if (!field.Symbol.IsGenericType)
+        {
+            return field.Symbol.IsAbstract ? null : field;
         }
 
-        return field.Symbol.IsAbstract ? null : field;
+        context.Diagnostics.Add(Unsupported(owner, property, context.Adapter, DotNetFieldTypeDiagnosticCodes.UnsupportedFieldType, GenericUseExplanation(field)));
+        return null;
     }
 
     static bool IsAuthoredValueType(SourceType field) =>
@@ -145,18 +196,70 @@ public static class DotNetCompositeTypeFacts
         return null;
     }
 
-    static void EmitComposite(SourceType field, DotNetAnalysisContext context, AdapterIdentity adapter, List<GenerationFact> facts)
+    static ArtifactKey CompositeKey(SubjectId subject) => new() { Subject = subject, Kind = ArtifactKind.CompositeType };
+
+    static HashSet<SubjectId> EmitDualRoles(SourceType[] roots, DualRoleEmission emission)
+    {
+        var bySubject = roots.Where(root => CanDeclareDualRole(root, emission)).ToDictionary(root => root.Subject);
+
+        // Use the member surfaces the adapter actually emitted. Its declared and inherited surfaces
+        // need not contain the same properties. Closure-generated composite members are also exact.
+        var pending = new Queue<DotNetArtifactFieldUses.MemberUse>(emission.Observations.InitialUses
+            .Concat(DotNetArtifactFieldUses.UsesOf(emission.Facts))
+            .OrderBy(use => use.Fact.Id.Value, StringComparer.Ordinal)
+            .DistinctBy(use => (use.Member, use.Subject)));
+        var emitted = new HashSet<SubjectId>();
+        var uses = new List<DotNetArtifactFieldUses.MemberUse>();
+        while (pending.TryDequeue(out var use))
+        {
+            if (!bySubject.TryGetValue(use.Subject, out var field))
+            {
+                continue;
+            }
+
+            uses.Add(use);
+            if (emission.Observations.SourceSubject(use.Member.Artifact) != use.Subject && emitted.Add(use.Subject))
+            {
+                EnqueueComposite(field, emission, pending);
+            }
+        }
+
+        emission.Facts.AddRange(emission.Observations.BindingsFor(uses, emitted));
+        return emitted;
+    }
+
+    static void EnqueueComposite(SourceType field, DualRoleEmission emission, Queue<DotNetArtifactFieldUses.MemberUse> pending)
+    {
+        var composite = EmitComposite(field, emission.Context.Analysis, emission.Context.Adapter);
+        emission.Facts.AddRange(composite);
+        foreach (var nestedUse in DotNetArtifactFieldUses.UsesOf(composite))
+        {
+            pending.Enqueue(nestedUse);
+        }
+    }
+
+    static bool CanDeclareDualRole(SourceType field, DualRoleEmission emission) =>
+        !field.Symbol.IsAbstract && !field.Symbol.IsGenericType && IsAuthoredValueType(field) &&
+        !emission.Context.Declared.Contains(field.Subject) && !emission.Observations.IsBlocked(field.Subject);
+
+    static string GenericUseExplanation(SourceType field) =>
+        $"uses generic authored type '{field.Symbol.Name}', which Screenplay cannot represent as a composite value";
+
+    static GenerationFact[] EmitComposite(SourceType field, DotNetAnalysisContext context, AdapterIdentity adapter)
     {
         var evidence = DotNetSource.EvidenceFor(field.Symbol, adapter, field.Project, EvidenceStrength.Exact);
-        var key = new ArtifactKey { Subject = field.Subject, Kind = ArtifactKind.CompositeType };
-        facts.Add(new ArtifactFact
-        {
-            Id = new FactId { Value = $"{adapter.Id}:composite-type:{field.Subject.Value}" },
-            Subject = field.Subject,
-            Evidence = evidence,
-            Definition = new ArtifactDefinition { Key = key, Name = field.Symbol.Name, File = evidence.Source?.Path }
-        });
-        facts.AddRange(DotNetTypeUseFacts.Emit(field.Symbol, key, context, evidence));
+        var key = CompositeKey(field.Subject);
+        return
+        [
+            new ArtifactFact
+            {
+                Id = new FactId { Value = $"{adapter.Id}:composite-type:{field.Subject.Value}" },
+                Subject = field.Subject,
+                Evidence = evidence,
+                Definition = new ArtifactDefinition { Key = key, Name = field.Symbol.Name, File = evidence.Source?.Path }
+            },
+            .. DotNetTypeUseFacts.Emit(field.Symbol, key, context, evidence)
+        ];
     }
 
     static GenerationDiagnostic Unsupported(
@@ -178,7 +281,15 @@ public static class DotNetCompositeTypeFacts
         DotNetAnalysisContext Analysis,
         AdapterIdentity Adapter,
         IReadOnlySet<SubjectId> Roots,
-        IReadOnlySet<SubjectId> Declared);
+        IReadOnlySet<SubjectId> Declared,
+        List<GenerationDiagnostic> Diagnostics,
+        List<RootUseDiagnostic> RootUseDiagnostics);
+
+    sealed record RootUseDiagnostic(SubjectId Target, GenerationDiagnostic Diagnostic);
+
+    sealed record ClosureContext(DotNetAnalysisContext Analysis, AdapterIdentity Adapter, DotNetArtifactFieldUses? ArtifactFields = null);
+
+    sealed record DualRoleEmission(List<GenerationFact> Facts, FieldTypeContext Context, DotNetArtifactFieldUses Observations);
 
     sealed record SourceType(INamedTypeSymbol Symbol, SubjectId Subject, DotNetProjectCompilation Project);
 }

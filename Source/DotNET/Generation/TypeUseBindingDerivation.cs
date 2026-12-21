@@ -21,7 +21,7 @@ static class TypeUseBindingDerivation
             .Where(fact => fact is BackendScopeFact or ArtifactFact or
                            ArtifactDeclarationFact or
                            ArtifactMemberDeclarationFact or
-                           ArtifactMemberTypeUseFact or TypeUseTargetOmittedFact or TypeUseBindingPolicyFact or TypeUseCompatibilityProjectionFact)
+                           ArtifactMemberTypeUseFact or TypeUseBindingFact or TypeUseTargetOmittedFact or TypeUseBindingPolicyFact or TypeUseCompatibilityProjectionFact)
             .Select(fact => fact.Id)
             .OrderBy(id => id.Value, StringComparer.Ordinal)
             .ToImmutableArray();
@@ -58,7 +58,6 @@ static class TypeUseBindingDerivation
         ImmutableArray<GenerationFactRecord> baseFacts,
         bool conceptOnly = false)
     {
-        var context = new BindingContext(typeUse.Definition.Member, [typeUse], conceptOnly);
         if (typeUse.Definition.Type.ObservedTypeSubject is not { } observedType)
         {
             return (null, [], null);
@@ -66,6 +65,7 @@ static class TypeUseBindingDerivation
 
         var facts = baseFacts.Select(record => record.Fact).ToArray();
         var index = new DeclarationIndex(ArtifactDeclarations(facts), MemberDeclarations(facts), [], facts);
+        var context = new BindingContext([typeUse], conceptOnly);
         var owners = index.Artifacts.Where(declaration => declaration.Key == context.Member.Artifact).ToArray();
         var target = ResolveTarget(context, observedType, owners, index);
         if (target.Failure is { } failure)
@@ -75,12 +75,12 @@ static class TypeUseBindingDerivation
                 : (null, [], failure);
         }
 
-        return (target.Value[0].Key, CanonicalInputs(target.Value.Select(declaration => declaration.Fact)), null);
+        return (target.Value[0].Key, CanonicalInputs(target.Value.Select(declaration => declaration.Fact).Concat(BindingsForObservation(context, index))), null);
     }
 
     static BindingOutcome DeriveBinding(ArtifactMemberTypeUseFact[] typeUses, DeclarationIndex index)
     {
-        var context = new BindingContext(typeUses[0].Definition.Member, typeUses, typeUses.All(typeUse => TypeUseBindingPolicies.OptedIn(typeUse, index.Facts)));
+        var context = new BindingContext(typeUses, typeUses.All(typeUse => TypeUseBindingPolicies.OptedIn(typeUse, index.Facts)));
         if (ConflictingTypeUse(context) is { } typeUseConflict)
         {
             return BindingOutcome.Failed(typeUseConflict);
@@ -130,7 +130,8 @@ static class TypeUseBindingDerivation
             target.Value,
             owner.Value.Select(declaration => declaration.Fact)
                 .Concat(memberDeclarations.Value.Select(declaration => declaration.Fact))
-                .Concat(TypeUseBindingPolicies.ForMember(context.Member, index.Facts))));
+                .Concat(TypeUseBindingPolicies.ForMember(context.Member, index.Facts))
+                .Concat(BindingsForObservation(context, index))));
     }
 
     static BindingOutcome ResolveTargetFailure(BindingContext context, DeclarationIndex index, GenerationDiagnostic failure)
@@ -213,12 +214,14 @@ static class TypeUseBindingDerivation
         DeclarationIndex index)
     {
         var legacyTargets = LegacyTargets(context.Member, observedType, owners);
-        if (PolicyTargetConflict(context, index, legacyTargets) is { } policyConflict)
+        var explicitBindings = index.Bindings[context.Member].ToArray();
+        if (PolicyTargetConflict(context, legacyTargets, explicitBindings) is { } policyConflict)
         {
             return Resolution<DeclaredArtifact[]>.Fail(policyConflict);
         }
 
-        if (legacyTargets.Length > 1)
+        var explicitTargets = BindingsForObservation(context, index).Select(binding => binding.Definition.Target).ToArray();
+        if (explicitTargets.Length == 0 && legacyTargets.Length > 1)
         {
             return Resolution<DeclaredArtifact[]>.Fail(context.Diagnostic(
                 GenerationDiagnosticCodes.ConflictingTypeUseTarget,
@@ -227,8 +230,9 @@ static class TypeUseBindingDerivation
                 $"Artifact member '{context.Member.Name}' retains incompatible exact legacy target roles"));
         }
 
+        var targets = explicitTargets.Length == 0 ? legacyTargets : explicitTargets;
         var targetDeclarations = index.Artifacts
-            .Where(declaration => MatchesTarget(declaration.Key, context, legacyTargets))
+            .Where(declaration => MatchesTarget(declaration.Key, context, targets))
             .ToArray();
         if (targetDeclarations.Length == 0)
         {
@@ -262,16 +266,21 @@ static class TypeUseBindingDerivation
             : Resolution<DeclaredArtifact[]>.Succeed(exactTargetDeclarations);
     }
 
-    static bool MatchesTarget(ArtifactKey key, BindingContext context, ArtifactKey[] legacyTargets) =>
-        key.Subject == context.Type.ObservedTypeSubject &&
-        key.Scope == context.Type.ObservedScope &&
-        (legacyTargets.Length == 0 || key == legacyTargets[0]) &&
+    // A binding for a different observation must still conflict with the independently derived binding.
+    static IEnumerable<TypeUseBindingFact> BindingsForObservation(BindingContext context, DeclarationIndex index) =>
+        index.Bindings[context.Member].Where(binding => MatchesObservation(binding.Definition.Target, context.Type));
+
+    static bool MatchesObservation(ArtifactKey key, TypeUseDefinition type) =>
+        key.Subject == type.ObservedTypeSubject && key.Scope == type.ObservedScope;
+
+    static bool MatchesTarget(ArtifactKey key, BindingContext context, ArtifactKey[] targets) =>
+        MatchesObservation(key, context.Type) &&
+        (targets.Length == 0 || targets.Contains(key)) &&
         (!context.ConceptOnly || key.Kind == ArtifactKind.Concept);
 
-    static GenerationDiagnostic? PolicyTargetConflict(BindingContext context, DeclarationIndex index, ArtifactKey[] legacyTargets)
+    static GenerationDiagnostic? PolicyTargetConflict(BindingContext context, ArtifactKey[] legacyTargets, TypeUseBindingFact[] explicitBindings)
     {
-        var explicitTargets = index.Facts.OfType<TypeUseBindingFact>().Where(fact => fact.Definition.Member == context.Member).ToArray();
-        if (!context.ConceptOnly || legacyTargets.Concat(explicitTargets.Select(fact => fact.Definition.Target)).All(target => target.Kind == ArtifactKind.Concept))
+        if (!context.ConceptOnly || legacyTargets.Concat(explicitBindings.Select(fact => fact.Definition.Target)).All(target => target.Kind == ArtifactKind.Concept))
         {
             return null;
         }
@@ -279,7 +288,7 @@ static class TypeUseBindingDerivation
         return context.Diagnostic(
             GenerationDiagnosticCodes.ConflictingTypeUseTarget,
             GenerationDiagnosticOutcome.Conflict,
-            explicitTargets,
+            explicitBindings,
             "A concept-only type use contradicts an explicit non-concept target");
     }
 
@@ -447,11 +456,19 @@ static class TypeUseBindingDerivation
     static string Escape(string value) => string.Concat(
         value.Select(character => ((int)character).ToString("X4", System.Globalization.CultureInfo.InvariantCulture)));
 
-    sealed record DeclarationIndex(IReadOnlyList<DeclaredArtifact> Artifacts, IReadOnlyList<DeclaredMember> Members, TypeUseTargetOmittedFact[] Omissions, IReadOnlyList<GenerationFact> Facts);
-
-    sealed record BindingContext(ArtifactMemberKey Member, ArtifactMemberTypeUseFact[] TypeUses, bool ConceptOnly)
+    sealed record BindingContext
     {
-        public TypeUseDefinition Type { get; init; } = TypeUses[0].Definition.Type;
+        public BindingContext(ArtifactMemberTypeUseFact[] typeUses, bool conceptOnly)
+        {
+            TypeUses = typeUses;
+            ConceptOnly = conceptOnly;
+            Type = typeUses[0].Definition.Type;
+        }
+
+        public ArtifactMemberKey Member => TypeUses[0].Definition.Member;
+        public ArtifactMemberTypeUseFact[] TypeUses { get; }
+        public bool ConceptOnly { get; }
+        public TypeUseDefinition Type { get; init; }
         public GenerationFact[] ProjectionSupports { get; init; } = [];
 
         public GenerationDiagnostic Diagnostic(
@@ -503,6 +520,11 @@ static class TypeUseBindingDerivation
     sealed record DeclaredArtifact(ArtifactKey Key, string Declaration, GenerationFact Fact);
 
     sealed record DeclaredMember(ArtifactMemberKey Member, int Order, GenerationFact Fact);
+
+    sealed record DeclarationIndex(IReadOnlyList<DeclaredArtifact> Artifacts, IReadOnlyList<DeclaredMember> Members, TypeUseTargetOmittedFact[] Omissions, IReadOnlyList<GenerationFact> Facts)
+    {
+        public ILookup<ArtifactMemberKey, TypeUseBindingFact> Bindings { get; } = Facts.OfType<TypeUseBindingFact>().ToLookup(binding => binding.Definition.Member);
+    }
 }
 
 sealed record TypeUseBindingDerivationResult(
