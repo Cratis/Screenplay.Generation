@@ -90,7 +90,7 @@ public static class DotNetTypeUseFacts
         };
     }
 
-    static List<GenerationFact> EmitProperties(
+    internal static List<GenerationFact> EmitProperties(
         IReadOnlyList<IPropertySymbol> properties,
         ArtifactKey artifact,
         DotNetAnalysisContext context,

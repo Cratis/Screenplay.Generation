@@ -98,13 +98,31 @@ public static class DotNetCompositeTypeFacts
         SourceType owner,
         FieldTypeContext context)
     {
-        foreach (var property in DotNetTypeShapes.PublicReadablePropertiesOf(owner.Symbol))
+        foreach (var property in CompositePropertiesOf(owner.Symbol, context.Analysis))
         {
             if (ClassifyField(owner, property, context) is { } field)
             {
                 yield return field;
             }
         }
+    }
+
+    static IReadOnlyList<IPropertySymbol> CompositePropertiesOf(INamedTypeSymbol type, DotNetAnalysisContext context)
+    {
+        // Keep the existing declared surface, applying the artifact origin policy only to base members.
+        var declared = DotNetTypeShapes.PublicReadablePropertiesOf(type);
+        if (type.BaseType is not { SpecialType: not SpecialType.System_Object } baseType)
+        {
+            return declared;
+        }
+
+        var declaredNames = declared.Select(property => property.Name).ToHashSet(StringComparer.Ordinal);
+        return
+        [
+            .. declared,
+            .. DotNetEffectiveProperties.Of(baseType, context, DotNetMemberSurfaceScope.Inherited)
+                .Where(property => !declaredNames.Contains(property.Name))
+        ];
     }
 
     static SourceType? ClassifyField(
@@ -258,7 +276,7 @@ public static class DotNetCompositeTypeFacts
                 Evidence = evidence,
                 Definition = new ArtifactDefinition { Key = key, Name = field.Symbol.Name, File = evidence.Source?.Path }
             },
-            .. DotNetTypeUseFacts.Emit(field.Symbol, key, context, evidence)
+            .. DotNetTypeUseFacts.EmitProperties(CompositePropertiesOf(field.Symbol, context), key, context, evidence, roleFor: null)
         ];
     }
 
