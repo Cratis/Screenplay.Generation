@@ -537,7 +537,7 @@ var declaredValueSubjects = contribution.Facts.OfType<ArtifactFact>()
     .Where(fact => fact.Definition.Key.Kind == ArtifactKind.Concept)
     .Select(fact => fact.Subject)
     .ToHashSet();
-var closure = DotNetCompositeTypeFacts.Emit(admittedArtifactTypes, declaredValueSubjects, context, contribution.Adapter);
+var closure = DotNetCompositeTypeFacts.Emit(admittedArtifacts, declaredValueSubjects, context, contribution.Adapter);
 contribution = DotNetEnumConceptFacts.AddTo(context, contribution with
 {
     Facts = [.. contribution.Facts, .. closure.Facts],
@@ -547,17 +547,20 @@ contribution = DotNetEnumConceptFacts.AddTo(context, contribution with
 
 ## Nominate composite field types
 
-Call `DotNetCompositeTypeFacts.Emit` with the adapter's admitted artifact types as roots and the exact subjects already declared as concepts or enums:
+Call `DotNetCompositeTypeFacts.Emit` with the adapter's admitted root symbols paired with their exact `ArtifactKey` values. Pass the subjects already declared as concepts or enums separately.
 
 ```csharp
-var closure = DotNetCompositeTypeFacts.Emit(admittedArtifactTypes, declaredValueSubjects, context, adapterIdentity);
+// admittedArtifacts pairs each INamedTypeSymbol with its ArtifactKey.
+var closure = DotNetCompositeTypeFacts.Emit(admittedArtifacts, declaredValueSubjects, context, adapterIdentity);
 ```
 
-Add `closure.Facts` and `closure.Diagnostics` to the adapter contribution. The helper walks public readable instance properties declared on the roots and their reachable authored composite types; inherited-only properties selected by `EmitWithSurface` are not roots of this walk. It skips enums and already-declared subjects. The generator binds the exact type references and emits application-level `type` declarations. It omits conflicting declarations (`GEN0098`) and cycles (`GEN0099`) without removing their consumers.
+Add `closure.Facts` and `closure.Diagnostics` to the adapter contribution. The helper walks public readable instance properties declared on the roots and their reachable authored composite types. It does not walk inherited-only properties selected by `EmitWithSurface`. It skips enums and already-declared subjects.
 
-`System.TimeOnly` keeps its plain name and produces `DOTNETFT0001`; it is not mapped to a primitive. An artifact subject used as a field type produces `DOTNETFT0002` instead of a second declaration. Adapters that already retain such uses as unbound types can keep their existing fallback for those members.
+An authored artifact used as a field type can also get an application-level `type` with the same name. The helper binds the field to that value type, not to the event, command, or read model. Declare the `TypeUseBinding` capability when emitting these bindings. The generator omits conflicting declarations (`GEN0098`) and cycles (`GEN0099`) without removing their consumers.
 
-With adapter adoption, authored `Contact` field types like those in Helpdesk and IncidentService can resolve to generated declarations instead of producing `PLAY0165`. In Trip, the unsupported `TimeOnly`, `Movement[]`, and `Stop[]` references still produce unknown-type warnings alongside the explicit field-type diagnostics. Existing adapters do not opt in automatically.
+The symbol-only overload cannot identify the artifact that owns a member. It still reports `DOTNETFT0002` and does not declare artifact subjects as value types. Use the overload with exact keys to enable this behavior.
+
+With the exact-key overload, Trip's `Movement[]` and `Stop[]` fields can resolve to generated types. `System.TimeOnly` still keeps its plain name and produces `DOTNETFT0001`; Screenplay has no time-of-day primitive. Existing adapters do not opt in automatically.
 
 ### Retain backend scope provenance
 

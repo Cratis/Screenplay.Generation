@@ -24,6 +24,12 @@ public class a_field_type_closure : DotNet.given.a_compilation
 
     protected static INamedTypeSymbol TypeIn(DotNetProjectCompilation project, string name) => TypeNamed(project.Compilation, $"Shapes.{name}");
 
+    protected static KeyValuePair<INamedTypeSymbol, ArtifactKey> Root(DotNetProjectCompilation project, string name, ArtifactKind kind)
+    {
+        var symbol = TypeIn(project, name);
+        return new(symbol, new() { Subject = project.SubjectForType(symbol), Kind = kind });
+    }
+
     protected static DotNetCompositeTypeClosure Emit(
         DotNetProjectCompilation project,
         IReadOnlySet<SubjectId> declared,
