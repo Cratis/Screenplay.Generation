@@ -348,9 +348,11 @@ static class GenerationReportProjector
         {
             var probe = record.Probe is AdapterProbeBlocked blocked ? blocked.Diagnostics : [];
             var contribution = record.Execution is AdapterExecutionCompleted completed ? completed.Contribution.Diagnostics : [];
+
+            // Completed executions carry a copy of the contribution diagnostics.
             var stages = AtStage(probe, GenerationReportStage.Probe)
-                .Concat(AtStage(record.Execution.Diagnostics, GenerationReportStage.Execution))
-                .Concat(AtStage(contribution, GenerationReportStage.Contribution));
+                .Concat(AtStage(contribution, GenerationReportStage.Contribution))
+                .Concat(AtStage(record.Execution.Diagnostics, GenerationReportStage.Execution));
             return stages.DistinctBy(entry => entry.Key, StringComparer.Ordinal)
                 .Select(entry => (entry.Key, new ObservationOrigin(
                     new() { Adapter = Identity(record.Descriptor.Identity), Stage = entry.Stage },

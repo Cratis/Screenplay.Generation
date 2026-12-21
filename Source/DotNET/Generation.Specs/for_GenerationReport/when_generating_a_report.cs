@@ -10,7 +10,6 @@ public class when_generating_a_report : given.a_report_fixture
 {
     GenerationReportResult _result = null!;
     GeneratedScreenplayDefinition _ordinary = null!;
-    GenerationReportResult _duplicateNote = null!;
     (string? Name, string? Version) _schema;
 
     void Because()
@@ -18,7 +17,6 @@ public class when_generating_a_report : given.a_report_fixture
         var snapshot = Realized();
         _result = Report(snapshot);
         _ordinary = Generator.Generate(snapshot, Options);
-        _duplicateNote = Report(Realized(copyNoteToExecution: true));
         if (_result.Report is not null)
         {
             using var document = JsonDocument.Parse(Json(_result));
@@ -60,8 +58,16 @@ public class when_generating_a_report : given.a_report_fixture
 
     [Fact] void should_list_the_realization_file() => FactOf("legacy-1").RealizationFiles.ShouldContainOnly("Student.cs");
     [Fact] void should_list_the_referenced_project() => _result.Report!.Projects.Select(project => project.Id).ShouldContainOnly("Students/Students");
-    [Fact] void should_attribute_the_contribution_note_to_its_adapter() => ObservationOf(_result, ContributionNote.Code).Producer.ShouldEqual(Producer(GenerationReportStage.Contribution));
-    [Fact] void should_prefer_execution_when_the_same_note_is_also_in_the_contribution() => ObservationOf(_duplicateNote, ContributionNote.Code).Producer.ShouldEqual(Producer(GenerationReportStage.Execution));
+    [Fact] void should_attribute_the_note_to_the_contribution_even_when_execution_copies_it() => ObservationOf(_result, ContributionNote.Code).Producer.ShouldEqual(Producer(GenerationReportStage.Contribution));
+
+    [Fact]
+    void should_classify_the_contribution_note_by_its_linked_fact()
+    {
+        var note = ObservationOf(_result, ContributionNote.Code);
+        (note.Facts.Contains("event:AccountOpened"), note.Purpose, note.Category)
+            .ShouldEqual((true, GenerationReportPurpose.BusinessMeaning, GenerationReportCategory.Uncertainty));
+    }
+
     [Fact] void should_fingerprint_the_report_bytes() => _result.ReportBytes!.Value.ShouldEqual(Convert.ToHexStringLower(SHA256.HashData(_result.CanonicalBytes.AsSpan())));
 
     [Fact]

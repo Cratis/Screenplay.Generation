@@ -17,12 +17,10 @@ public class a_report_fixture : for_ScreenplayDefinitionGenerator.given.snapshot
 
     protected GenerationReportResult Report(AdapterRunSnapshot snapshot) => Generator.GenerateReport(snapshot, Options, new());
 
-    protected AdapterRunSnapshot Realized(bool copyNoteToExecution = false, string id = "legacy-1", int line = 5)
-    {
-        var record = Completed(Adapter, [.. Event("AccountOpened", "Open"), .. LegacyDocument(id, Document, line)], [ContributionNote]);
-        var execution = (AdapterExecutionCompleted)record.Execution;
-        return Snapshot(record with { Execution = execution with { Diagnostics = copyNoteToExecution ? execution.Diagnostics : [] } });
-    }
+    protected AdapterRunSnapshot Realized(string id = "legacy-1", int line = 5) => Snapshot(Completed(
+        Adapter,
+        [.. Event("AccountOpened", "Open"), .. LegacyDocument(id, Document, line)],
+        [ContributionNote with { Facts = [new FactId { Value = "event:AccountOpened" }] }]));
 
     protected static string Json(GenerationReportResult result) => Encoding.UTF8.GetString(result.CanonicalBytes.AsSpan());
 
