@@ -22,7 +22,9 @@ public class when_a_field_uses_an_artifact_type : given.a_field_type_closure
         _owner = travel.Value with { Subject = new() { Value = "read-model:travel" }, Scope = scope };
         var movement = Root(project, "Movement", ArtifactKind.Event);
         _target = movement.Value with { Kind = ArtifactKind.CompositeType };
-        _result = DotNetCompositeTypeFacts.Emit([new(travel.Key, _owner), movement], new HashSet<SubjectId>(), new([project]), Adapter);
+        var roots = new[] { new KeyValuePair<INamedTypeSymbol, ArtifactKey>(travel.Key, _owner), movement };
+        var context = new DotNetAnalysisContext([project]);
+        _result = DotNetCompositeTypeFacts.EmitForArtifacts(roots, new HashSet<SubjectId>(), context, WithMembers(roots, context));
     }
 
     [Fact] void should_nominate_the_composite_under_the_artifact_name() => _result.Facts.OfType<ArtifactFact>()

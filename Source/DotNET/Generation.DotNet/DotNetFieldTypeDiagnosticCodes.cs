@@ -16,6 +16,6 @@ public static class DotNetFieldTypeDiagnosticCodes
     /// <summary>
     /// The member uses an artifact type as a value; no composite declaration is nominated for that subject.
     /// </summary>
-    /// <remarks>Emitted by the symbol-only closure overload, which cannot bind members to exact artifact roles.</remarks>
+    /// <remarks>Emitted by the symbol-only closure, or when a dual-role declaration cannot be emitted safely.</remarks>
     public const string ArtifactUsedAsFieldType = "DOTNETFT0002";
 }

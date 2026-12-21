@@ -27,8 +27,9 @@ public class when_roots_form_a_nested_field_type_chain : given.a_field_type_clos
             Root(project, "Movement", ArtifactKind.Event)
         };
         var declared = new HashSet<SubjectId>();
-        _forward = DotNetCompositeTypeFacts.Emit(roots, declared, context, Adapter);
-        _reverse = DotNetCompositeTypeFacts.Emit([.. roots.Reverse()], declared, context, Adapter);
+        var contribution = WithMembers(roots, context);
+        _forward = DotNetCompositeTypeFacts.EmitForArtifacts(roots, declared, context, contribution);
+        _reverse = DotNetCompositeTypeFacts.EmitForArtifacts([.. roots.Reverse()], declared, context, contribution with { Facts = [.. contribution.Facts.Reverse()] });
     }
 
     [Fact] void should_nominate_each_reachable_type_once_in_canonical_order() => _forward.Facts.OfType<ArtifactFact>()

@@ -12,7 +12,11 @@ public class when_generating_dual_role_field_types : given.a_field_type_closure
     {
         var project = ProjectWith("""
             namespace Shapes;
-            public sealed record Travel(Movement[] Movements);
+            public abstract class Journey
+            {
+                public Movement[] Movements { get; } = [];
+            }
+            public sealed class Travel : Journey { }
             public sealed record Movement(int Distance);
             """);
         var context = new DotNetAnalysisContext([project]);
@@ -20,10 +24,14 @@ public class when_generating_dual_role_field_types : given.a_field_type_closure
         var movement = Root(project, "Movement", ArtifactKind.Event);
         _travel = travel.Value;
         var roots = new[] { travel, movement };
-        var closure = DotNetCompositeTypeFacts.Emit(roots, new HashSet<SubjectId>(), context, Adapter);
-        var facts = roots.SelectMany(root => EmitEvent(root.Key, root.Value, project, context)).Concat(closure.Facts).ToArray();
+        var contribution = new AdapterContribution
+        {
+            Adapter = Adapter,
+            Facts = [.. roots.SelectMany(root => EmitEvent(root, project, context, DotNetMemberSurfaceScope.Inherited))]
+        };
+        var closure = DotNetCompositeTypeFacts.EmitForArtifacts(roots, new HashSet<SubjectId>(), context, contribution);
         _result = new ScreenplayDefinitionGenerator().Generate(
-            [new AdapterContribution { Adapter = Adapter, Facts = facts, Diagnostics = closure.Diagnostics }],
+            [contribution with { Facts = [.. contribution.Facts, .. closure.Facts], Diagnostics = closure.Diagnostics }],
             new ScreenplayGenerationOptions { Domain = "Shapes" });
     }
 
@@ -37,28 +45,4 @@ public class when_generating_dual_role_field_types : given.a_field_type_closure
 
     [Fact] void should_not_report_an_unknown_type() => _result.Diagnostics.Any(diagnostic => diagnostic.Code == "PLAY0165").ShouldBeFalse();
     [Fact] void should_compile() => _result.IsSuccess.ShouldBeTrue();
-
-    static GenerationFact[] EmitEvent(INamedTypeSymbol type, ArtifactKey artifact, DotNetProjectCompilation project, DotNetAnalysisContext context)
-    {
-        var evidence = DotNetSource.EvidenceFor(type, Adapter, project, EvidenceStrength.Exact);
-        return
-        [
-            new ArtifactDeclarationFact
-            {
-                Id = new() { Value = $"example:{type.Name}:declaration" },
-                Subject = artifact.Subject,
-                Evidence = evidence,
-                Definition = new() { Artifact = artifact, Name = type.Name }
-            },
-            new ArtifactPlacementFact
-            {
-                Id = new() { Value = $"example:{type.Name}:placement" },
-                Subject = artifact.Subject,
-                Evidence = evidence,
-                Artifact = artifact,
-                Placement = new() { Module = "Shapes", Slice = "Trip", SliceKind = GenerationSliceKind.StateChange }
-            },
-            .. DotNetTypeUseFacts.Emit(type, artifact, context, evidence)
-        ];
-    }
 }

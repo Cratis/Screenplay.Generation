@@ -6,6 +6,7 @@ namespace Cratis.Screenplay.Generation.for_GenerationFactDerivation;
 public class when_an_explicit_binding_selects_a_dual_role_subject : given.a_derivation
 {
     GenerationDerivationSnapshot _result;
+    GenerationDerivationSnapshot _unbound;
     ArtifactKey _target;
     FactId _explicitBinding;
 
@@ -32,11 +33,18 @@ public class when_an_explicit_binding_selects_a_dual_role_subject : given.a_deri
             Definition = new() { Member = use.Definition.Member, Target = _target }
         };
         _explicitBinding = binding.Id;
-        _result = Derive(CommandDeclaration(), MemberDeclaration("movements", 0, "movement-member"), use, occurrence, composite, binding);
+        var facts = new GenerationFact[] { CommandDeclaration(), MemberDeclaration("movements", 0, "movement-member"), use, occurrence, composite };
+        _result = Derive([.. facts, binding]);
+        _unbound = Derive(facts);
     }
 
     [Fact] void should_not_report_conflicting_targets() => _result.Diagnostics.ShouldBeEmpty();
     [Fact] void should_resolve_the_exact_composite() => _result.Facts.Select(record => record.Fact)
         .OfType<TypeUseBindingFact>().Single().Definition.Target.ShouldEqual(_target);
+    [Fact] void should_not_choose_a_role_without_a_binding() => _unbound.Facts.ShouldBeEmpty();
+    [Fact] void should_report_the_unbound_roles_as_an_error() => _unbound.Diagnostics
+        .Select(diagnostic => (diagnostic.Code, diagnostic.Severity)).Single()
+        .ShouldEqual((GenerationDiagnosticCodes.ConflictingTypeUseTarget, GenerationDiagnosticSeverity.Error));
+
     [Fact] void should_keep_the_explicit_binding_in_lineage() => _result.Facts.Single().Lineage!.Inputs.ShouldContain(_explicitBinding);
 }
