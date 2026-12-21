@@ -243,7 +243,16 @@ public enum GenerationFactCapability
     ArtifactMemberRoleSelection = 33,
 
     /// <summary><see cref="MethodDeclarationExecutionFact"/> input-only declaration execution observations.</summary>
-    MethodDeclarationExecution = 34
+    MethodDeclarationExecution = 34,
+
+    /// <summary><see cref="ValidatorDeclarationFact"/> facts.</summary>
+    ValidatorDeclaration = 35,
+
+    /// <summary><see cref="ValidatorApplicabilityFact"/> facts.</summary>
+    ValidatorApplicability = 36,
+
+    /// <summary><see cref="ValidationActivationFact"/> facts.</summary>
+    ValidationActivation = 37
 }
 
 /// <summary>

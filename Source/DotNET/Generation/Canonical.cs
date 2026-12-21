@@ -76,6 +76,27 @@ static class Canonical
     public static string RelationshipKey(RelationshipKey key) =>
         ScopeStructure.WithScopes(Join(key.Kind.ToString(), key.Source.Value, key.Target.Value, key.Discriminator), key.SourceScope, key.TargetScope);
 
+    public static string ValidatorDeclarationKey(ValidatorDeclarationDefinition definition) =>
+        ScopeStructure.ValidatorDeclarationKey(definition);
+
+    public static string ValidatorDeclaration(ValidatorDeclarationDefinition definition) =>
+        ScopeStructure.ValidatorDeclaration(definition);
+
+    public static string ValidatorApplicabilityKey(ValidatorApplicabilityDefinition definition) =>
+        ScopeStructure.ValidatorApplicabilityKey(definition);
+
+    public static string ValidationActivationKey(ValidationActivationDefinition definition) =>
+        ScopeStructure.ValidationActivationKey(definition);
+
+    public static string ValidationActivation(ValidationActivationDefinition definition) =>
+        ScopeStructure.ValidationActivation(definition);
+
+    public static string ValidatorApplicationKey(ValidatorApplicationDefinition definition) =>
+        ScopeStructure.ValidatorApplicationKey(definition);
+
+    public static string ValidatorApplication(ValidatorApplicationDefinition definition) =>
+        ScopeStructure.ValidatorApplication(definition);
+
     public static string SpecificationScenarioKey(SpecificationScenarioKey key) =>
         Structural(key.Scenario.Value);
 
@@ -94,13 +115,16 @@ static class Canonical
 
     public static string SpecificationStep(SpecificationStepDefinition definition) =>
         Structural(
+        [
             SpecificationStepKey(definition.Key),
             Invariant((int)definition.Phase),
             Invariant((int)definition.Kind),
             definition.Artifact is null ? null : ArtifactKey(definition.Artifact),
             definition.ErrorCode,
             definition.ErrorMessage,
-            Structural([.. definition.Values.Select(SpecificationValueKey)]));
+            Structural([.. definition.Values.Select(SpecificationValueKey)]),
+            .. definition.EventSource is null ? (string[])[] : [SpecificationEventSource(definition.EventSource)]
+        ]);
 
     public static string SpecificationValue(SpecificationValueDefinition definition) =>
         Structural(
@@ -151,6 +175,12 @@ static class Canonical
             identity?.Path);
         return diagnostic.Lineage is null ? key : Structural(key, global::Cratis.Screenplay.Generation.Structural.DiagnosticLineage(diagnostic.Lineage));
     }
+
+    static string SpecificationEventSource(SpecificationEventSource source) =>
+        Structural(
+            Invariant((int)source.Kind),
+            TypeReference(source.Type),
+            source.Scalar);
 
     static string? TypeReference(TypeReferenceDefinition? type)
     {

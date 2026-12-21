@@ -1,6 +1,9 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using Cratis.Screenplay.Diagnostics;
+using Cratis.Screenplay.Semantics;
+
 namespace Cratis.Screenplay.Generation.for_ScreenplayDefinitionGenerator.given;
 
 public class a_specification_fixture : a_lowering_fixture
@@ -18,6 +21,74 @@ public class a_specification_fixture : a_lowering_fixture
         .. Artifact(ArtifactKind.Query, "GetAccount", "View", GenerationSliceKind.StateView, 4),
         Relation(RelationshipKind.Returns, "GetAccount", "AccountView")
     ];
+
+    /// <summary>
+    /// Banking artifacts whose command identifies its event source with an identifier of the given type and produces the event.
+    /// </summary>
+    protected GenerationFact[] IdentifiedArtifacts(string identifierType = "String") =>
+        IdentifiedArtifacts(new TypeReferenceDefinition { Name = identifierType });
+
+    /// <summary>
+    /// Banking artifacts whose command identifies its event source with an identifier of the given type reference and produces the event.
+    /// </summary>
+    protected GenerationFact[] IdentifiedArtifacts(TypeReferenceDefinition identifierType) =>
+    [
+        .. Artifact(ArtifactKind.Command, "RegisterAccount", "Register", GenerationSliceKind.StateChange, 1, properties: [new() { Name = "id", Type = identifierType, IsIdentifier = true }, Field("name", "String"), Field("count", "Int"), Field("flag", "Bool")]),
+        .. Artifact(ArtifactKind.Event, "AccountRegistered", "Register", GenerationSliceKind.StateChange, 2, properties: [Field("name", "String")]),
+        .. Artifact(ArtifactKind.ReadModel, "AccountView", "View", GenerationSliceKind.StateView, 3, properties: [Field("name", "String")]),
+        .. Artifact(ArtifactKind.Query, "GetAccount", "View", GenerationSliceKind.StateView, 4),
+        Relation(RelationshipKind.Returns, "GetAccount", "AccountView"),
+        Relation(RelationshipKind.Produces, "RegisterAccount", "AccountRegistered")
+    ];
+
+    /// <summary>
+    /// Gets the number of semantic errors Screenplay reports inside any specification block of the source.
+    /// </summary>
+    /// <param name="source">The Screenplay source.</param>
+    /// <returns>The error count.</returns>
+    protected static int SpecificationErrors(string source)
+    {
+        var catalog = SemanticIdentityCatalog.Empty(ApplicationIdentity.Create("Banking"));
+        var document = SemanticSourceDocument.Create(catalog.ResolveDocument("model"), "model", "Model.play", source);
+        var result = new SemanticModelCompiler().Compile("Banking", SemanticDocumentSet.Create([document], catalog));
+        var lines = source.Split('\n');
+        var inside = new bool[lines.Length + 1];
+        var indent = -1;
+        for (var line = 1; line <= lines.Length; line++)
+        {
+            var text = lines[line - 1];
+            var depth = text.Length - text.TrimStart().Length;
+            if (indent >= 0 && text.Trim().Length > 0 && depth <= indent)
+            {
+                indent = -1;
+            }
+
+            if (indent < 0 && text.TrimStart().StartsWith("specification ", StringComparison.Ordinal))
+            {
+                indent = depth;
+            }
+
+            inside[line] = indent >= 0;
+        }
+
+        return result.Diagnostics.Count(_ => _.Severity == DiagnosticSeverity.Error && _.Location.Line >= 1 && _.Location.Line <= lines.Length && inside[_.Location.Line]);
+    }
+
+    /// <summary>
+    /// Gets complete payload values for the identified command, so Screenplay reports no missing inputs.
+    /// </summary>
+    /// <param name="idKind">The kind of the identifier value.</param>
+    /// <param name="id">The identifier scalar.</param>
+    /// <returns>The values.</returns>
+    protected static ValueSpec[] CommandValues(SpecificationValueKind idKind, string id) =>
+    [
+        new("id", idKind, id),
+        new("name", SpecificationValueKind.Text, "Bob"),
+        new("count", SpecificationValueKind.Number, "1"),
+        new("flag", SpecificationValueKind.Boolean, "true")
+    ];
+
+    protected static ValueSpec[] EventValues() => [new("name", SpecificationValueKind.Text, "Bob")];
 
     static PropertyDefinition Field(string name, string type) => new() { Name = name, Type = new TypeReferenceDefinition { Name = type } };
 
@@ -88,7 +159,8 @@ public class a_specification_fixture : a_lowering_fixture
                     Artifact = step.Artifact,
                     ErrorCode = step.ErrorCode,
                     ErrorMessage = step.ErrorMessage,
-                    Values = valueKeys
+                    Values = valueKeys,
+                    EventSource = step.EventSource
                 }
             }
         };
@@ -149,7 +221,8 @@ public class a_specification_fixture : a_lowering_fixture
         ArtifactKey? Artifact,
         string? ErrorCode = null,
         string? ErrorMessage = null,
-        ValueSpec[]? Values = null);
+        ValueSpec[]? Values = null,
+        SpecificationEventSource? EventSource = null);
 
     protected sealed record ValueSpec(
         string Name,

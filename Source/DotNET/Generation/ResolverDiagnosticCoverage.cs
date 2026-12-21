@@ -12,6 +12,22 @@ static class ResolverDiagnosticCoverage
         var propagation = new ConflictPropagation(graph, coverage);
         PropagateIdentityConflicts(propagation);
         PropagateSpecificationConflicts(propagation);
+        foreach (var application in graph.ValidatorApplications.Where(application => application.IsConflicted))
+        {
+            foreach (var variant in application.Variants)
+            {
+                coverage.Conflicted(GenerationFactSemanticKey.ValidatorApplication(variant.Definition), new GenerationDiagnostic
+                {
+                    Code = GenerationDiagnosticCodes.ConflictingValidatorRule,
+                    Severity = GenerationDiagnosticSeverity.Error,
+                    Outcome = GenerationDiagnosticOutcome.Conflict,
+                    Message = $"Validator '{variant.Definition.Validator.Value}' has incompatible applications for entry point '{variant.Definition.EntryPoint.Value}'",
+                    Subject = variant.Definition.EntryPoint,
+                    Source = LoweringSupport.FirstSource(variant.Evidence),
+                    Facts = [.. variant.SupportingFacts]
+                });
+            }
+        }
         PropagateRejectedSpecifications(graph, coverage);
     }
 

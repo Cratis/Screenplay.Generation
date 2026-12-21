@@ -69,6 +69,27 @@ public static class DotNetTypeUseFacts
         Func<IPropertySymbol, ArtifactMemberRoleKind?>? roleFor = null) =>
         EmitProperties(DotNetEffectiveProperties.Of(type, context, originPolicy, scope), artifact, context, evidence, roleFor);
 
+    internal static FactId FactIdFor(
+        string adapter,
+        string family,
+        ArtifactMemberKey member,
+        string sourceMemberName)
+    {
+        var legacy = string.Join(
+            ':',
+            adapter,
+            family,
+            Encode(member.Artifact.Subject.Value),
+            ((int)member.Artifact.Kind).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            Encode(sourceMemberName),
+            Encode(member.Name));
+        var scope = member.Artifact.Scope;
+        return new FactId
+        {
+            Value = scope is null ? legacy : $"{legacy}:scope:{Encode(scope.Store.Value)}:{(scope.EventModelName is { } name ? $"1:{Encode(name)}" : "0")}"
+        };
+    }
+
     static List<GenerationFact> EmitProperties(
         IReadOnlyList<IPropertySymbol> properties,
         ArtifactKey artifact,
@@ -127,27 +148,6 @@ public static class DotNetTypeUseFacts
         }
 
         return facts;
-    }
-
-    static FactId FactIdFor(
-        string adapter,
-        string family,
-        ArtifactMemberKey member,
-        string sourceMemberName)
-    {
-        var legacy = string.Join(
-            ':',
-            adapter,
-            family,
-            Encode(member.Artifact.Subject.Value),
-            ((int)member.Artifact.Kind).ToString(System.Globalization.CultureInfo.InvariantCulture),
-            Encode(sourceMemberName),
-            Encode(member.Name));
-        var scope = member.Artifact.Scope;
-        return new FactId
-        {
-            Value = scope is null ? legacy : $"{legacy}:scope:{Encode(scope.Store.Value)}:{(scope.EventModelName is { } name ? $"1:{Encode(name)}" : "0")}"
-        };
     }
 
     static string Encode(string value) => string.Concat(

@@ -22,7 +22,7 @@ flowchart LR
 | --- | --- |
 | `Cratis.Screenplay.Generation.Contracts` | Framework-neutral facts, identities, evidence, and diagnostics |
 | `Cratis.Screenplay.Generation` | Resolution, lowering, canonical printing, and compiler verification |
-| `Cratis.Screenplay.Generation.DotNet` | Roslyn analysis, source evidence, type shapes, concepts, and source placement |
+| `Cratis.Screenplay.Generation.DotNet` | Roslyn analysis, source evidence, type shapes, `DotNetConceptFacts`, `DotNetCompositeTypeFacts`, and source placement |
 | `Cratis.Screenplay.Generation.DotNet.Vogen` | Optional Vogen source adapter composed by a host; ecosystem adapters do not need it unless they own that composition |
 
 Only these four Generation packages release in lockstep. Ecosystem adapters and hosts have independent versions.
@@ -36,17 +36,18 @@ Only these four Generation packages release in lockstep. Ecosystem adapters and 
 
 Keep runtime packages for the framework you analyze out of the adapter whenever Roslyn metadata names can express the contract. This avoids loading one framework version into a host that analyzes another version.
 
-Reference one version across all directly referenced Screenplay Generation packages. Choose a package baseline using the support table below; current-main additions are not all part of the public release.
+Reference one version across all directly referenced Screenplay Generation packages. Choose a package baseline using the support table below.
 
 :::note
-`v0.16.0` is the current public release and package-validation baseline. Described adapters, atomic admission, deterministic runner snapshots, and final fact dispositions are included in that lockstep package set. Granular type-use derivation is additive on `main`.
+`v0.38.1` is the current public release. Described adapters, atomic admission, deterministic runner snapshots, final fact dispositions, granular type-use derivation, and the capabilities below are included in that lockstep package set.
 :::
 
-| Capability | Released `0.16.0` | Current `main` |
+| Capability | Released `0.16.0` | Released `0.38.1` |
 | --- | ---: | ---: |
 | Adapter, context, neutral fact, evidence, and diagnostic contracts | Yes | Yes |
 | Stable source identity, fixed source snapshots, and strict placement | Yes | Yes |
 | Executable specification facts and `DotNetConceptFacts` | Yes | Yes |
+| `DotNetCompositeTypeFacts` | No | No (unreleased) |
 | Symbol, invocation, and exact normalized signature helpers | Yes | Yes |
 | Bounded scalar, `typeof`, payload, and collection extraction | Yes | Yes |
 | Overload-safe subjects, alternate source owners, and flat compatibility placement | Yes | Yes |
@@ -63,7 +64,7 @@ Reference one version across all directly referenced Screenplay Generation packa
 
 ## Declare method-dependent observations
 
-On current `main`, an adapter can attach a `MethodFactSupportFact` to a semantic candidate from the same contribution. Declare the `MethodFactSupport` capability. Supply the candidate's exact fact ID and subject, with one or more independent support alternatives. Each alternative identifies the exact executable, its optional backend occurrence, its explicit lexical enclosing executables, and any diagnostics conditional on that observation. Alternatives are OR; an executable and its supplied lexical parents are AND. Do not infer ancestry from names or source ranges.
+An adapter can attach a `MethodFactSupportFact` to a semantic candidate from the same contribution. Declare the `MethodFactSupport` capability. Supply the candidate's exact fact ID and subject, with one or more independent support alternatives. Each alternative identifies the exact executable, its optional backend occurrence, its explicit lexical enclosing executables, and any diagnostics conditional on that observation. Alternatives are OR; an executable and its supplied lexical parents are AND. Do not infer ancestry from names or source ranges.
 
 A frontend declaring `MethodExecutionClassification` may contribute `MethodExecutionClassificationFact` with exact evidence. `Ordinary` has no omission reason. `FailureOnly` carries the frontend's original located warning. Executable identity includes project, signature, overload and generic identity; null scope selects only the unscoped occurrence. Classification has no name-based or single-candidate fallback.
 
@@ -466,6 +467,16 @@ Keep compatibility aggregate properties unbound with `DotNetTypeShapes.Propertie
 
 Pass a `roleFor` callback to `DotNetTypeUseFacts.Emit(...)` only when source-framework semantics establish `ArtifactMemberRoleKind.Identifier` or `EventSourceIdentifier`. Never infer either role from a property name or primitive type. `EventSourceIdentifier` lowers through the existing identifier syntax; the distinct ordinary `Identifier` role remains provenance until Screenplay has separate syntax for it. A framework that already knows the exact target inside one adapter may continue setting `TypeReferenceDefinition.Subject` directly with `PropertiesOf(type, context)` or `TypeReferenceFor(type, context)`.
 
+### Preserve a specification event source
+
+Set `SpecificationStepDefinition.EventSource` when a scenario step occurs on a known event-source identity, instead of adding it as a payload value. The step lowers to Screenplay's `for <value>` on a Given event, When command, or Then event. Use a `Text`, `Number`, or `Boolean` kind with its invariant scalar; keep the evidence on the step fact. Numbers must round-trip exactly through Screenplay's number representation (`42.0` lowers as `42`; values that lose precision are rejected). The source must also bind to the event-source identity type: the command's single identifier property, or for events the identifier of the commands that produce them, with a compatible type. Screenplay primitive identifier types (`String`, `Uuid` in lowercase hyphenated form, `Int`, `Decimal`, `Bool`) are accepted, and so are concept-typed identifiers (a reference with the concept's `Subject`) when Generation emits the concept and it represents one of those primitives; the source is then checked against the concept's underlying primitive. Enumeration concepts, concepts over other primitives, concepts Generation omits (for example, without a proven representation or with a conflicting name), scoped references, and named types without a subject are rejected. Numbers must also be written in their canonical form (no exponent, no precision loss). Any other phase, step kind, value kind, a missing scalar, or an unbindable source reports `GEN0100` (`UnsupportedSpecificationEventSource`) and omits the scenario. The property is optional: steps without it keep their existing identity, and the same step with a different source conflicts (`GEN0034`).
+
+### Emit numeric specification step values
+
+Set `SpecificationValueDefinition.Scalar` to an invariant plain decimal string for a `Number` value. Screenplay reads number literals as `double`, so generation admits a number only when its digits match Screenplay's round-trip spelling after removing a leading plus sign, leading zeros, trailing fractional zeros, and a trailing decimal point. For example, `42.0` lowers as `42` and `1.50` as `1.5`; `9007199254740993`, exponents, whitespace, and negative zero are rejected.
+
+A number that fails this check reports `GEN0104` (`UnsupportedSpecificationValue`) at the value's source range and omits the whole scenario. This check also applies to numeric children of collection and composite values; it does not add syntax support for those structured values.
+
 ### Derive facts from one fixed admitted snapshot
 
 `GenerationFactDerivation.Derive(...)` runs the closed built-in rule set once over `AdapterRunSnapshot.Facts`. Every rule sees the same deeply frozen base array. A rule never consumes another rule's output, inspects adapter registrations or instances, or reopens source-language state.
@@ -477,6 +488,24 @@ Each derived `GenerationFactRecord` carries `GenerationFactLineage`: the stable 
 Exact subjects can come from any source frontend. A C# member type use can bind a declaration contributed by another adapter, while a source-independent or non-.NET adapter can contribute the same neutral contracts without Roslyn or Screenplay-layout dependencies. Missing, malformed, ambiguous, conflicting, or currently unrepresentable member evidence omits the affected artifact instead of lowering a flattened legacy fallback.
 
 The execution and derivation snapshots are not a history model. They have no serializer or stable fingerprints; keep them in process and compare canonical generated bytes when determinism matters.
+
+## Validator facts
+
+Keep a validator declaration separate from what it can validate and from the entry points that activate it. An adapter can emit:
+
+| Fact | Capability | Subject |
+| --- | --- | --- |
+| `ValidatorDeclarationFact` | `ValidatorDeclaration` (35) | The validator |
+| `ValidatorApplicabilityFact` | `ValidatorApplicability` (36) | The validator |
+| `ValidationActivationFact` | `ValidationActivation` (37) | The exact entry-point method |
+
+Declarations and activation require authoritative source evidence. Use lower-case ASCII letters, digits, dots, or hyphens for library and visibility keys. Generation matches both keys ordinally. Use stable, unique rule identities within a declaration.
+
+Activation means validation runs unconditionally at that exact entry point. Do not emit activation for a conditional or runtime-only decision. Report a source-located diagnostic instead. Applicability on its own does not activate a validator.
+
+Generation derives `ValidatorApplicationFact` only when it can join all three observations to an exact entry-point-to-artifact mapping. Adapters must not emit this fact; admission refuses it with `CentrallyDerivedFactFamily` (24). Generation also drops direct, unadmitted applications (`GEN0103`). Identical rules corroborate; declarations that disagree on a rule identity produce `GEN0102` instead of an application.
+
+A named predicate can become a `validate` rule on an exact command property when its name and any implementation file are valid and the rule is proved active at every entry point for the command. Whole-target rules, unsupported rules, and entry-point-specific rules that would widen the scope of validation are omitted with `GEN0101`. No rule is invented for the underlying validator logic. Phase and order are deferred.
 
 ## Nominate declared concepts
 
@@ -493,6 +522,48 @@ var facts = DotNetConceptFacts.Emit(
 
 Do not infer concepts from names such as `Id`, from having one property, or from an arbitrary record-struct shape. If the framework nominates the concept but does not prove its primitive backing, retain the concept artifact and emit an adapter-owned `Unsupported` diagnostic instead of inventing a representation.
 
+## Nominate enum field types
+
+After emitting facts for admitted artifacts and their composite field types, call `DotNetEnumConceptFacts.AddTo` with the analysis context and the combined contribution. Use the returned contribution: it includes the enum declarations, representations, and diagnostics. The helper uses exact source subjects from field observations or the Roslyn property of a known artifact. It never nominates an enum by matching a printed type name. Unused, metadata-only, and generated enums are not nominated. Supply the project's source-path context (or a rooted `SourceRoot`) to locate enum evidence and diagnostics.
+
+Member names stay in declaration order. Non-positional numbers are carried as `EnumerationNumbers`; positional numbers (`0, 1, 2, …`) stay implicit in the generated Screenplay. Flags (`DOTNETENUM0001`), empty or unprintable values (`DOTNETENUM0002`), and numbering that cannot be represented as distinct signed 32-bit integers (`DOTNETENUM0005`) are refused. If a nominated enum would collide with another concept or capture an unrelated field's type name, it is omitted with `DOTNETENUM0003`. When composing independently produced contributions, use `WithoutConflictingNames` and, after binding legacy property references, `WithoutCapturedNames` to apply the same checks across contributions.
+
+Legacy properties get a concept reference only when the source proves one. If you emit granular type-use facts, keep their exact observations and use your existing unbound fallback policy for intentionally omitted targets. The nominator does not change that policy.
+
+Run `DotNetCompositeTypeFacts.Emit` first. It skips enum declarations but emits observations for enum fields on composites, including nested composites. Add the closure's facts and diagnostics before calling `AddTo`, so it can see enums used only by those fields:
+
+```csharp
+var declaredValueSubjects = contribution.Facts.OfType<ArtifactFact>()
+    .Where(fact => fact.Definition.Key.Kind == ArtifactKind.Concept)
+    .Select(fact => fact.Subject)
+    .ToHashSet();
+var closure = DotNetCompositeTypeFacts.EmitForArtifacts(admittedArtifacts, declaredValueSubjects, context, contribution);
+contribution = DotNetEnumConceptFacts.AddTo(context, contribution with
+{
+    Facts = [.. contribution.Facts, .. closure.Facts],
+    Diagnostics = [.. contribution.Diagnostics, .. closure.Diagnostics]
+});
+```
+
+## Nominate composite field types
+
+Call `DotNetCompositeTypeFacts.EmitForArtifacts` with admitted root symbols paired with their exact `ArtifactKey` values. Pass the complete contribution, including facts for the member surfaces selected by the adapter. Pass the subjects already declared as concepts or enums separately.
+
+```csharp
+// admittedArtifacts pairs each INamedTypeSymbol with its ArtifactKey.
+var closure = DotNetCompositeTypeFacts.EmitForArtifacts(admittedArtifacts, declaredValueSubjects, context, contribution);
+```
+
+Add `closure.Facts` and `closure.Diagnostics` to the adapter contribution. The helper walks public readable instance properties declared on the roots and their reachable authored composite types. For dual-role bindings it uses the actual member facts, including inherited members emitted by `EmitWithSurface`. It skips enums and already-declared subjects.
+
+An authored artifact used as a field type can also get an application-level `type` with the same name. The helper binds the field to that value type, not to the event, command, or read model. Declare the `TypeUseBinding` capability when emitting these bindings. The generator omits conflicting declarations (`GEN0098`) and cycles (`GEN0099`) without removing their consumers.
+
+If an observed use in the contribution cannot be bound, or the target is abstract, the helper keeps the symbol-only `Emit` behavior for that subject. It adds no composite or binding and retains any existing `DOTNETFT0002` warnings. Include every referring artifact among the roots. When composing several adapters, route every exact reference to a dual-role subject through the closure. The helper cannot see facts from other contributions. An unbound reference across contributions can report `GEN0047`.
+
+The symbol-only `Emit` cannot identify the artifact that owns a member. It still reports `DOTNETFT0002` and does not declare artifact subjects as value types.
+
+With `EmitForArtifacts`, Trip's `Movement[]` and `Stop[]` fields can resolve to generated types. `System.TimeOnly` still keeps its plain name and produces `DOTNETFT0001`; Screenplay has no time-of-day primitive. Existing adapters do not opt in automatically.
+
 ### Retain backend scope provenance
 
 A stored occurrence is identified by `ArtifactKey`'s exact `(Subject, Kind, Scope)`. `BackendScopeKey` pairs the exact store-registration `SubjectId` with an optional, case-sensitive `EventModelName`; `BackendScopeDefinition.Name` is display metadata only. Emit a located `BackendScopeFact` for each registration and declare the appended `BackendScope` capability (17). Source authority remains the host's responsibility. Do not derive store identity from placement, CLR display names, or another adapter's private state.
@@ -503,7 +574,9 @@ The resolver retains declarations and evidence in `Graph.BackendScopes`. Missing
 
 **Backend scope is provenance, not executable Screenplay storage semantics.** Current `.play` cannot express store registration or event-model scope. Noncolliding structural syntax is compiler-verified, but affected emitted facts are `PartiallyLowered` (4), with the located `BackendScopeNotSupported` diagnostic. Scope and usage declarations remain `ProvenanceOnly`; they are not fictitious syntax. Scope never invents modules, slices, filenames, `eventsource`, or `sink` declarations. Distinct occurrences that would erase to the same emitted name/kind in the same module/feature/slice namespace are all omitted with `BackendScopeOutputCollision` (Error); `IsSuccess` is false. Host-selected distinct namespaces remain valid. No occurrence is renamed, merged, moved, or chosen arbitrarily.
 
-Scope diagnostics are `UnknownBackendScope` (GEN0059), `ConflictingBackendScope` (GEN0060), `AmbiguousBackendScopeOwnership` (GEN0061), `BackendScopeNotSupported` (GEN0062), `BackendScopeOutputCollision` (GEN0063), and `InvalidBackendScopeUsage` (GEN0064). The language follow-up is [Cratis/Screenplay#1352](https://github.com/Cratis/Screenplay/issues/1352); this package adds no `.play` grammar.
+Scope diagnostics are `UnknownBackendScope` (GEN0059), `ConflictingBackendScope` (GEN0060), `AmbiguousBackendScopeOwnership` (GEN0061), `BackendScopeNotSupported` (GEN0062), `BackendScopeOutputCollision` (GEN0063), and `InvalidBackendScopeUsage` (GEN0064). This package adds no `.play` grammar.
+
+Screenplay decided not to add a store or event-model construct ([decision 0212](https://github.com/Cratis/Screenplay/blob/main/decisions/0212-backend-store-scope-is-the-application-boundary.md)). One Screenplay application is one event store and one event model. A separate document store is a named `sink`, and a separate event store or event model is a separate application reached through public events. Backend scope therefore stays provenance only, and GEN0062 and GEN0063 remain the permanent reports for scope that `.play` cannot express.
 
 ### Join independently proved artifact usage
 

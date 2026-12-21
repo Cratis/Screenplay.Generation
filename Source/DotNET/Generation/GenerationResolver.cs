@@ -21,14 +21,20 @@ public sealed class GenerationResolver
             .ToArray();
         var effective = EffectiveGenerationInputs.FromContributions(orderedContributions);
         var diagnostics = orderedContributions.SelectMany(_ => _.Diagnostics).Concat(effective.Diagnostics);
+        var bindingFacts = effective.BindingFacts.ToArray();
+        var validatorRules = bindingFacts.Any(fact => fact is ValidatorDeclarationFact or ValidatorApplicabilityFact or ValidationActivationFact or ValidatorApplicationFact)
+            ? GenerationFactDerivation.Derive(effective)
+            : new GenerationDerivationSnapshot();
+        diagnostics = diagnostics.Concat(validatorRules.Rules.Where(rule => rule.Rule == ValidatorApplicationDerivation.Rule).SelectMany(rule => rule.Diagnostics));
 
-        return ResolveFacts(effective.BindingFacts, diagnostics, effective.OmittedFacts);
+        return ResolveFacts(bindingFacts.Where(fact => fact is not ValidatorApplicationFact), diagnostics, effective.OmittedFacts, validatorRules.Facts);
     }
 
     internal ResolvedApplicationGraph ResolveFacts(
         IEnumerable<GenerationFact> contributedFacts,
         IEnumerable<GenerationDiagnostic> contributedDiagnostics,
-        IEnumerable<GenerationFact>? eligibilityOmittedFacts = null)
+        IEnumerable<GenerationFact>? eligibilityOmittedFacts = null,
+        IEnumerable<GenerationFactRecord>? derivedFacts = null)
     {
         var diagnostics = contributedDiagnostics.ToList();
         var discriminatorValidation = GenerationFactDiscriminatorValidator.Validate(contributedFacts);
@@ -75,6 +81,8 @@ public sealed class GenerationResolver
             specificationFacts,
             artifacts,
             placements,
+            relationships,
+            conceptRepresentations,
             diagnostics);
 
         return new()
@@ -86,6 +94,8 @@ public sealed class GenerationResolver
             ConceptRepresentations = conceptRepresentations,
             ConceptAttributes = conceptAttributes,
             ConceptValidationRules = conceptValidationRules,
+            ValidatorApplications = ValidatorApplicationResolver.Resolve(facts, derivedFacts ?? []),
+            ValidatorEntryPoints = [.. facts.OfType<EntryPointFact>().Select(fact => fact.Definition)],
             Placements = placements,
             PlacementNormalizations = normalization.Records,
             Relationships = relationships,
@@ -344,42 +354,27 @@ public sealed class GenerationResolver
         ];
 
     static IEnumerable<GenerationDiagnostic> InvalidConceptFactDiagnostics(IEnumerable<ConceptRepresentationFact> facts) =>
-        facts
-            .Where(_ => _.Subject != _.Definition.Concept)
-            .Select(_ => new GenerationDiagnostic
-            {
-                Code = GenerationDiagnosticCodes.InvalidConceptFact,
-                Severity = GenerationDiagnosticSeverity.Error,
-                Outcome = GenerationDiagnosticOutcome.Unsupported,
-                Message = $"Concept representation fact '{_.Id.Value}' targets '{_.Definition.Concept.Value}' but asserts subject '{_.Subject.Value}'",
-                Facts = [_.Id],
-                Source = _.Evidence.Source,
-                Subject = _.Subject
-            });
+        InvalidConceptFactDiagnostics(facts, "Concept representation fact", _ => _.Definition.Concept);
 
     static IEnumerable<GenerationDiagnostic> InvalidConceptFactDiagnostics(IEnumerable<ConceptAttributeFact> facts) =>
-        facts
-            .Where(_ => _.Subject != _.Definition.Concept)
-            .Select(_ => new GenerationDiagnostic
-            {
-                Code = GenerationDiagnosticCodes.InvalidConceptFact,
-                Severity = GenerationDiagnosticSeverity.Error,
-                Outcome = GenerationDiagnosticOutcome.Unsupported,
-                Message = $"Concept attribute fact '{_.Id.Value}' targets '{_.Definition.Concept.Value}' but asserts subject '{_.Subject.Value}'",
-                Facts = [_.Id],
-                Source = _.Evidence.Source,
-                Subject = _.Subject
-            });
+        InvalidConceptFactDiagnostics(facts, "Concept attribute fact", _ => _.Definition.Concept);
 
     static IEnumerable<GenerationDiagnostic> InvalidConceptFactDiagnostics(IEnumerable<ConceptValidationRuleFact> facts) =>
+        InvalidConceptFactDiagnostics(facts, "Concept validation rule fact", _ => _.Definition.Concept);
+
+    static IEnumerable<GenerationDiagnostic> InvalidConceptFactDiagnostics<TFact>(
+        IEnumerable<TFact> facts,
+        string factLabel,
+        Func<TFact, SubjectId> conceptOf)
+        where TFact : GenerationFact =>
         facts
-            .Where(_ => _.Subject != _.Definition.Concept)
+            .Where(_ => _.Subject != conceptOf(_))
             .Select(_ => new GenerationDiagnostic
             {
                 Code = GenerationDiagnosticCodes.InvalidConceptFact,
                 Severity = GenerationDiagnosticSeverity.Error,
                 Outcome = GenerationDiagnosticOutcome.Unsupported,
-                Message = $"Concept validation rule fact '{_.Id.Value}' targets '{_.Definition.Concept.Value}' but asserts subject '{_.Subject.Value}'",
+                Message = $"{factLabel} '{_.Id.Value}' targets '{conceptOf(_).Value}' but asserts subject '{_.Subject.Value}'",
                 Facts = [_.Id],
                 Source = _.Evidence.Source,
                 Subject = _.Subject
