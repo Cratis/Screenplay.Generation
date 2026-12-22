@@ -47,7 +47,7 @@ public class when_an_atomic_jagged_array_member_uses_the_legacy_view : given.an_
         codes.ShouldNotContain(GenerationDiagnosticCodes.MissingConceptReference);
         var command = result.Graph.Artifacts.Single(artifact => artifact.Key.Kind == ArtifactKind.Command).Variants.Single().Definition;
         var type = command.Properties.Single(property => property.Name == "rows").Type;
-        (type.Name, type.Subject, type.IsCollection).ShouldEqual((string.Empty, (SubjectId?)null, true));
+        (type.Name, type.Subject, type.IsCollection).ShouldEqual((string.Empty, null, true));
     }
 
     void Observe(bool direct, bool flags)
