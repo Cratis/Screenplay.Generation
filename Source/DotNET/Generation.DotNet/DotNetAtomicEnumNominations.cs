@@ -8,6 +8,7 @@ static class DotNetAtomicEnumNominations
     public static AdapterContribution AddTo(DotNetAnalysisContext context, AdapterContribution contribution)
     {
         var uses = contribution.Facts.OfType<ArtifactMemberTypeUseFact>()
+            .Where(DotNetMemberTypeUses.NamesElementType)
             .Where(use => use.Evidence.Adapter == contribution.Adapter &&
                 use.Definition.Type is { ObservedTypeSubject: not null, ObservedScope: null })
             .ToLookup(use => use.Definition.Type.ObservedTypeSubject!);

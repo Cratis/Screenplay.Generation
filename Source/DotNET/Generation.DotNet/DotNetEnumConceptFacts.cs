@@ -29,8 +29,9 @@ public static class DotNetEnumConceptFacts
     /// <remarks>
     /// New declarations yield to name conflicts during generation. Optional collections can nominate enum concepts,
     /// but collections with optional elements cannot. If a nominated enum cannot be represented and no declaration is retained,
-    /// or an existing declaration is removed because its numbers cannot be preserved, all its unscoped member type uses
-    /// from this adapter receive target omissions without changing the type uses.
+    /// or an existing declaration is removed because its numbers cannot be preserved, its unscoped member type uses
+    /// from this adapter receive target omissions without changing the type uses. A legacy jagged-array view neither
+    /// nominates nor omits its element type, because the view has no element target.
     /// </remarks>
     /// <param name="context">The analyzed projects establishing source authority and exact type subjects.</param>
     /// <param name="contribution">The adapter's contribution containing its member type uses and declarations.</param>
