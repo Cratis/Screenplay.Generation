@@ -10,5 +10,5 @@ public class when_declarations_are_indistinguishable : given.a_colliding_fixture
     void Because() => _result = Report(WithFacts(Indistinguishable()));
 
     [Fact] void should_not_refuse_the_report() => _result.Refusals.ShouldBeEmpty();
-    [Fact] void should_report_one_entry_with_the_plain_id() => Entries(_result, "query").Select(Id).ShouldContainOnly(["query:Accounts.Accounts.View.All"]);
+    [Fact] void should_report_one_entry_with_the_plain_id() => Entries(_result, "query").Select(Id).ShouldContainOnly(["query:Accounts.Opening.View.All"]);
 }

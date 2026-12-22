@@ -5,6 +5,7 @@ namespace Cratis.Screenplay.Generation.for_GenerationReport;
 
 public class when_linking_derived_facts : given.a_report_fixture
 {
+    const string Command = "command:Accounts.Opening.Register.Register";
     Dictionary<string, string?> _links = null!;
 
     void Because()
@@ -39,7 +40,7 @@ public class when_linking_derived_facts : given.a_report_fixture
         ])));
     }
 
-    [Fact] void should_link_the_role_to_the_command() => _links["role:accountId"].ShouldEqual(_links["artifact:Register"]);
-    [Fact] void should_link_the_binding_to_the_command() => _links["binding:contact"].ShouldEqual(_links["artifact:Register"]);
-    [Fact] void should_have_a_link_for_the_command() => _links["artifact:Register"].ShouldNotBeNull();
+    [Fact] void should_link_the_role_to_the_command() => _links["role:accountId"].ShouldEqual(Command);
+    [Fact] void should_link_the_binding_to_the_command() => _links["binding:contact"].ShouldEqual(Command);
+    [Fact] void should_not_link_the_superseded_command_fact() => _links["artifact:Register"].ShouldBeNull();
 }
