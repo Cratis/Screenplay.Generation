@@ -203,7 +203,14 @@ public sealed class ScreenplayDefinitionGenerator(
             Diagnostics = diagnostics,
             AdapterRun = adapterRun
         };
-        return new(definition, snapshot.Diagnostics, [.. graph.Diagnostics], [.. lowering.Diagnostics], [.. verificationDiagnostics], dispositionDiagnostics);
+        return new(
+            definition,
+            snapshot.Diagnostics,
+            [.. graph.Diagnostics],
+            [.. lowering.Diagnostics],
+            [.. verificationDiagnostics],
+            dispositionDiagnostics,
+            !verificationDiagnostics.Exists(diagnostic => diagnostic.Severity == GenerationDiagnosticSeverity.Error));
     }
 
     static (GenerationFactRecord[] Records, (GenerationFactRecord Record, ImmutableArray<ReportedDiagnostic> Reported)[] Reported) Dispose(

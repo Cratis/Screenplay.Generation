@@ -25,6 +25,16 @@ static class GenerationReportCanonicalJson
     public static string CamelCase<T>(T value)
         where T : struct, Enum => JsonNamingPolicy.CamelCase.ConvertName(value.ToString());
 
+    public static Value MeaningValue(GenerationReportValue value) => value switch
+    {
+        GenerationReportObjectValue item => Object([.. item.Members.Select(member => (member.Key, (Value?)MeaningValue(member.Value)))]),
+        GenerationReportArrayValue array => Array(array.Items, MeaningValue),
+        GenerationReportTextValue text => StringLiteral(text.Value),
+        GenerationReportIntegerValue integer => Integer(integer.Value),
+        GenerationReportBooleanValue boolean => Boolean(boolean.Value),
+        _ => throw new InvalidOperationException("Unclassified generation report meaning value.")
+    };
+
     public static byte[] Encode(Value value, string prefix = "")
     {
         var output = new StringBuilder(prefix);

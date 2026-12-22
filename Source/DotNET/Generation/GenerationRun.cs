@@ -11,4 +11,5 @@ sealed record GenerationRun(
     ImmutableArray<GenerationDiagnostic> ResolutionDiagnostics,
     ImmutableArray<GenerationDiagnostic> LoweringDiagnostics,
     ImmutableArray<GenerationDiagnostic> VerificationDiagnostics,
-    ImmutableArray<GenerationDiagnostic> DispositionDiagnostics);
+    ImmutableArray<GenerationDiagnostic> DispositionDiagnostics,
+    bool IsVerified);

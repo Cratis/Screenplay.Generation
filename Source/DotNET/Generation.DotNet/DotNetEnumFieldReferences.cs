@@ -21,11 +21,8 @@ sealed class DotNetEnumFieldReferences(DotNetAnalysisContext context)
         .OfType<SubjectId>()
         .ToHashSet();
 
-    public IEnumerable<SourceType> EnumsIn(IReadOnlySet<SubjectId> subjects) => _sourceTypes
-        .Where(group => subjects.Contains(group.Key))
-        .SelectMany(group => group)
-        .Where(type => type.Symbol.TypeKind == TypeKind.Enum && context.SubjectForType(type.Symbol) == type.Subject)
-        .OrderBy(type => type.Subject.Value, StringComparer.Ordinal);
+    public IEnumerable<DotNetEnumNomination> NominationsFor(IReadOnlySet<SubjectId> subjects, AdapterIdentity adapter) =>
+        EnumsIn(subjects).Select(candidate => DotNetEnumNomination.From(candidate, adapter)).OfType<DotNetEnumNomination>();
 
     public AdapterContribution Bind(AdapterContribution contribution)
     {
@@ -51,6 +48,12 @@ sealed class DotNetEnumFieldReferences(DotNetAnalysisContext context)
             }
         }
     }
+
+    IEnumerable<SourceType> EnumsIn(IReadOnlySet<SubjectId> subjects) => _sourceTypes
+        .Where(group => subjects.Contains(group.Key))
+        .SelectMany(group => group)
+        .Where(type => type.Symbol.TypeKind == TypeKind.Enum && context.SubjectForType(type.Symbol) == type.Subject)
+        .OrderBy(type => type.Subject.Value, StringComparer.Ordinal);
 
     ArtifactFact BindArtifact(ArtifactFact artifact, HashSet<SubjectId> concepts) => artifact with
     {
