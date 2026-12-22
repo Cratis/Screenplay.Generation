@@ -51,9 +51,10 @@ static class MixedSlicePlacementNormalization
             records);
     }
 
-    public static string GroupKey(ArtifactKey artifact, ArtifactPlacement placement) => Structural.WithScopes(Structural.SemanticKey("slice-group", placement.Module, Structural.SemanticKey("features", [.. placement.Features]), placement.Slice), artifact.Scope);
+    // A slice in .play has no backend scope, so members of different scopes share one slice, just as when lowering groups them.
+    static string GroupKey(ArtifactPlacement placement) => Structural.SemanticKey("slice-group", placement.Module, Structural.SemanticKey("features", [.. placement.Features]), placement.Slice);
 
-    static IGrouping<string, Entry>[] MixedGroups(Entry[] entries) => [.. entries.GroupBy(entry => GroupKey(entry.Resolved.Artifact, entry.Final), StringComparer.Ordinal).Where(group => group.Select(entry => entry.Final.SliceKind).Distinct().Count() > 1).OrderBy(group => group.Key, StringComparer.Ordinal)];
+    static IGrouping<string, Entry>[] MixedGroups(Entry[] entries) => [.. entries.GroupBy(entry => GroupKey(entry.Final), StringComparer.Ordinal).Where(group => group.Select(entry => entry.Final.SliceKind).Distinct().Count() > 1).OrderBy(group => group.Key, StringComparer.Ordinal)];
 
     static bool IsKnownKind(GenerationSliceKind kind) => kind is GenerationSliceKind.StateChange or GenerationSliceKind.StateView or GenerationSliceKind.Automation or GenerationSliceKind.Translate;
 
