@@ -52,9 +52,21 @@ static class MixedSlicePlacementNormalization
     }
 
     // A slice in .play has no backend scope, so members of different scopes share one slice, just as when lowering groups them.
-    static string GroupKey(ArtifactPlacement placement) => Structural.SemanticKey("slice-group", placement.Module, Structural.SemanticKey("features", [.. placement.Features]), placement.Slice);
+    static string GroupKey(ArtifactPlacement placement) => Structural.SemanticKey("slice-group", placement.Module, Structural.SemanticKey("features", [.. SliceLowering.FeaturesOf(placement)]), placement.Slice);
 
-    static IGrouping<string, Entry>[] MixedGroups(Entry[] entries) => [.. entries.GroupBy(entry => GroupKey(entry.Final), StringComparer.Ordinal).Where(group => group.Select(entry => entry.Final.SliceKind).Distinct().Count() > 1).OrderBy(group => group.Key, StringComparer.Ordinal)];
+    static Entry[][] MixedGroups(Entry[] entries) =>
+    [
+        .. entries.GroupBy(entry => GroupKey(entry.Final), StringComparer.Ordinal)
+            .OrderBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => group.Where(entry => group.Any(other => Collides(entry, other))).ToArray())
+            .Where(group => group.Length > 0)
+    ];
+
+    // An artifact that lowering omits never reaches the shared slice, so it only affects members of its own scope.
+    static bool Collides(Entry entry, Entry other) =>
+        entry.Final.SliceKind != other.Final.SliceKind &&
+        (entry.Resolved.Artifact.Scope == other.Resolved.Artifact.Scope ||
+         (LoweringSupport.CanLower(entry.Resolved.Artifact.Kind) && LoweringSupport.CanLower(other.Resolved.Artifact.Kind)));
 
     static bool IsKnownKind(GenerationSliceKind kind) => kind is GenerationSliceKind.StateChange or GenerationSliceKind.StateView or GenerationSliceKind.Automation or GenerationSliceKind.Translate;
 
@@ -67,7 +79,7 @@ static class MixedSlicePlacementNormalization
         _ => string.Empty
     };
 
-    static PlacementNormalizationRecord Record(Entry entry, IGrouping<string, Entry>[] groups, GenerationFact[] facts)
+    static PlacementNormalizationRecord Record(Entry entry, Entry[][] groups, GenerationFact[] facts)
     {
         var related = groups.Where(group => group.Any(member => member.Resolved.Artifact == entry.Resolved.Artifact)).SelectMany(group => group);
         var inputs = SupportingFacts(related, facts);
