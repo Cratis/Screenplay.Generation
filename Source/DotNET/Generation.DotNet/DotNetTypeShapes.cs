@@ -125,36 +125,8 @@ public static class DotNetTypeShapes
 
     internal static (ITypeSymbol Terminal, IReadOnlyList<TypeUseShapeKind> Shape) Unwrap(ITypeSymbol type)
     {
-        List<TypeUseShapeKind> shape = [];
-        var current = type;
-        while (true)
-        {
-            if (current is INamedTypeSymbol nullable &&
-                nullable.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
-            {
-                shape.Add(TypeUseShapeKind.Optional);
-                current = nullable.TypeArguments[0];
-                continue;
-            }
-
-            if (current.NullableAnnotation == NullableAnnotation.Annotated)
-            {
-                shape.Add(TypeUseShapeKind.Optional);
-                current = current.WithNullableAnnotation(NullableAnnotation.NotAnnotated);
-                continue;
-            }
-
-            var (elementType, isCollection) = CollectionElementOf(current);
-            if (isCollection)
-            {
-                shape.Add(TypeUseShapeKind.Collection);
-                current = elementType;
-                continue;
-            }
-
-            shape.Add(TypeUseShapeKind.Named);
-            return (current, shape);
-        }
+        var (layers, _) = DotNetTypeWalk.Of(type);
+        return (layers[^1].Type, [.. layers.Select(layer => layer.Kind)]);
     }
 
     static TypeReferenceDefinition CreateTypeReference(
