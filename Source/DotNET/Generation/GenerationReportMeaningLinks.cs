@@ -31,15 +31,22 @@ internal sealed class GenerationReportMeaningLinks(GenerationRun run, IReadOnlyD
     IEnumerable<string> Keys(GenerationFact fact)
     {
         var graph = run.Definition.Graph;
-        if (fact is TypeUseBindingFact or ArtifactMemberRoleFact)
+        return fact switch
         {
-            return GenerationFactDispositionCalculator
-                .AppliedVariants(graph, GenerationFactDispositionCalculator.GranularArtifact(fact)!, fact.Id)
-                .Select(variant => GenerationFactSemanticKey.Artifact(variant.Definition));
-        }
-
-        return PlacementNormalization.SemanticKey(fact, graph) is { } key ? [key] : [];
+            TypeUseBindingFact binding => PrintingDeclarations(fact, binding.Definition.Member, run.Coverage.Members),
+            ArtifactMemberRoleFact role => PrintingDeclarations(fact, role.Definition.Member, run.Coverage.Identifiers),
+            _ => PlacementNormalization.SemanticKey(fact, graph) is { } key ? [key] : []
+        };
     }
+
+    IEnumerable<string> PrintingDeclarations(
+        GenerationFact fact,
+        ArtifactMemberKey member,
+        ImmutableHashSet<(string Declaration, string Member)> printed) =>
+        GenerationFactDispositionCalculator
+            .AppliedVariants(run.Definition.Graph, member.Artifact, fact.Id)
+            .Select(variant => GenerationFactSemanticKey.Artifact(variant.Definition))
+            .Where(declaration => printed.Contains((declaration, member.Name)));
 
     IEnumerable<string> Id(string declaration) =>
         run.Coverage.Syntax.TryGetValue(declaration, out var syntax) && ids.TryGetValue(syntax, out var id) ? [id] : [];

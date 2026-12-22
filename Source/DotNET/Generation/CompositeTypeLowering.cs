@@ -82,7 +82,7 @@ internal static class CompositeTypeLowering
     {
         var type = new TypeSyntax(
             definition.Name,
-            [.. definition.Properties.Select(property => ArtifactLowering.BuildProperty(property, context))],
+            ArtifactLowering.BuildProperties(definition, context),
             Generated,
             definition.Description)
         {

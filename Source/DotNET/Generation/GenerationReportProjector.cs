@@ -12,11 +12,12 @@ namespace Cratis.Screenplay.Generation;
 static class GenerationReportProjector
 {
     public const string SemanticAlgorithm = "meaning-jcs-sha256";
+    public const int RealizationVersion = 2;
 
     const string SemanticPrefix = "cratis.screenplay.generation.meaning/1\n";
     const string RealizationAlgorithm = "realization-jcs-sha256";
     const string SourceAlgorithm = "play-utf8-sha256";
-    const string RealizationPrefix = "cratis.screenplay.generation.realization/1\n";
+    const string RealizationPrefix = "cratis.screenplay.generation.realization/2\n";
 
     static readonly GenerationReportProducer _producer = new()
     {
@@ -50,7 +51,7 @@ static class GenerationReportProjector
             Fingerprints = new()
             {
                 GeneratedSource = Placeholder(SourceAlgorithm),
-                Realization = Placeholder(RealizationAlgorithm),
+                Realization = Placeholder(RealizationAlgorithm, RealizationVersion),
                 Semantic = run.IsVerified ? Placeholder(SemanticAlgorithm) : null
             }
         };
@@ -69,7 +70,7 @@ static class GenerationReportProjector
             Fingerprints = new()
             {
                 GeneratedSource = Fingerprint(SourceAlgorithm, Encoding.UTF8.GetBytes(run.Definition.Source)),
-                Realization = Fingerprint(RealizationAlgorithm, realization),
+                Realization = Fingerprint(RealizationAlgorithm, realization, RealizationVersion),
                 Semantic = run.IsVerified
                     ? Fingerprint(SemanticAlgorithm, GenerationReportCanonicalJson.Encode(GenerationReportDocumentMapping.Meaning(report), SemanticPrefix))
                     : null
@@ -337,12 +338,12 @@ static class GenerationReportProjector
 
     static GenerationReportIdentity Identity(GenerationDerivationRuleIdentity identity) => new() { Id = identity.Id, Version = identity.Version };
 
-    static GenerationReportFingerprint Placeholder(string algorithm) => new() { Algorithm = algorithm, Version = 1, Value = new('0', 64) };
+    static GenerationReportFingerprint Placeholder(string algorithm, int version = 1) => new() { Algorithm = algorithm, Version = version, Value = new('0', 64) };
 
-    static GenerationReportFingerprint Fingerprint(string algorithm, ReadOnlySpan<byte> bytes) => new()
+    static GenerationReportFingerprint Fingerprint(string algorithm, ReadOnlySpan<byte> bytes, int version = 1) => new()
     {
         Algorithm = algorithm,
-        Version = 1,
+        Version = version,
         Value = Digest(bytes)
     };
 

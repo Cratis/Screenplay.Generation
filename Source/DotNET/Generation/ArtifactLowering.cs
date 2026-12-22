@@ -54,7 +54,7 @@ internal static class ArtifactLowering
 
         return new(
             definition.Name,
-            definition.Properties.Select(_ => BuildProperty(_, context)),
+            BuildProperties(definition, context),
             null,
             context.ValidationsFor(definition),
             produces,
@@ -83,7 +83,14 @@ internal static class ArtifactLowering
             .Select(_ => new QueryParameterSyntax(_.Name, BuildType(_.Type, context), Generated))
             .ToArray();
         var relationship = returns[0];
-        context.Sink.Coverage.Lowered(GenerationFactSemanticKey.Relationship(relationship), GenerationFactSemanticKey.Artifact(definition));
+        var declaration = GenerationFactSemanticKey.Artifact(definition);
+        context.Sink.Coverage.Lowered(GenerationFactSemanticKey.Relationship(relationship), declaration);
+
+        // Only the property printed as the query key shows that it identifies.
+        foreach (var property in definition.Properties)
+        {
+            context.Sink.Coverage.Printed(declaration, property.Name, property == identifyingProperty);
+        }
 
         return new(
             definition.Name,
@@ -98,7 +105,7 @@ internal static class ArtifactLowering
 
     public static EventSyntax BuildEvent(ArtifactDefinition definition, LoweringContext context) => new(
         definition.Name,
-        definition.Properties.Select(_ => BuildProperty(_, context)),
+        BuildProperties(definition, context),
         Generated)
     {
         File = FileFrom(definition.File)
@@ -106,7 +113,7 @@ internal static class ArtifactLowering
 
     public static ReadModelSyntax BuildReadModel(ArtifactDefinition definition, LoweringContext context) => new(
         definition.Name,
-        definition.Properties.Select(_ => BuildProperty(_, context)),
+        BuildProperties(definition, context),
         Generated,
         definition.Description)
     {
@@ -150,11 +157,18 @@ internal static class ArtifactLowering
         ? context.ArtifactName(returns[0].Key.Target, ArtifactKind.ReadModel, returns[0].Key.TargetScope)
         : null;
 
-    internal static PropertySyntax BuildProperty(PropertyDefinition property, LoweringContext context) => new(
-        property.Name,
-        BuildType(property.Type, context),
-        Generated,
-        property.IsIdentifier);
+    internal static PropertySyntax[] BuildProperties(ArtifactDefinition definition, LoweringContext context)
+    {
+        var declaration = GenerationFactSemanticKey.Artifact(definition);
+        return
+        [
+            .. definition.Properties.Select(property =>
+            {
+                context.Sink.Coverage.Printed(declaration, property.Name, property.IsIdentifier);
+                return new PropertySyntax(property.Name, BuildType(property.Type, context), Generated, property.IsIdentifier);
+            })
+        ];
+    }
 
     internal static TypeRefSyntax BuildType(TypeReferenceDefinition type, LoweringContext context) => new(
         context.TypeName(type),

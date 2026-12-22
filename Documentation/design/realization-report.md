@@ -160,7 +160,7 @@ Optional members are omitted when they are absent. Collections are always presen
   - `inputs` is present for derived facts only. It holds the `GenerationFactLineage.Inputs`, which are resolved by `FactId`.
   - `lineageEvidence` is present for derived facts only. It holds every `GenerationFactLineage.Evidence` item, projected like `evidence`. It is copied, not recomputed from the inputs, because lineage evidence can include evidence that no input fact carries as its own `Evidence`. For example, `MixedSlicePlacementNormalization` adds `ArtifactPlacementFact.MixedSliceFallback.Evidence`.
   - `realizationFiles` holds portable relative paths taken from `File` or `ImplementationFile`.
-  - `meaning` is optional and holds the id of the meaning entry the fact is lowered into. Only a `represented` fact in a verified run has it. It is absent for every other disposition, when the meaning is omitted, and for an imperative production, which is represented by the handler and has no meaning entry (decision 11). The writer refuses a link that targets no meaning entry (`GEN0107`) or sits on a fact that is not `represented` (`GEN0108`). Projection also refuses a fact that resolves to two entries (`GEN0106`).
+  - `meaning` is optional and holds the id of the meaning entry the fact is lowered into. Only a `represented` fact in a verified run has it. It is absent for every other disposition, when the meaning is omitted, and for an imperative production, which is represented by the handler and has no meaning entry (decision 11). A type binding or member role is also `represented` without a link when the lowered declaration does not print its member, or the role's effect: a reducer prints no members, and a query marks only its `by` key as identifying. The writer refuses a link that targets no meaning entry (`GEN0107`) or sits on a fact that is not `represented` (`GEN0108`). Projection also refuses a fact that resolves to two entries (`GEN0106`).
 - **observation** has these members:
   - `id` is the lowercase hex SHA-256 of the observation's own canonical bytes without `id`. Because those bytes include `producer`, failures from different producers keep different ids.
   - `producer` records where the diagnostic was raised. It is one of the following:
@@ -253,7 +253,7 @@ The example is a tiny model: one project, one adapter, one lowered event, one de
   ],
   "fingerprints": {
     "generatedSource": { "algorithm": "play-utf8-sha256", "value": "c6a57d1ce07e8eeea79138233e35689843e654d815f5e4bead756e582b6662a7", "version": 1 },
-    "realization": { "algorithm": "realization-jcs-sha256", "value": "26fb5bf48193c1a3bfedd105b7128e7782eb2b604679e90316f94bdc1b456056", "version": 1 },
+    "realization": { "algorithm": "realization-jcs-sha256", "value": "26fb5bf48193c1a3bfedd105b7128e7782eb2b604679e90316f94bdc1b456056", "version": 2 },
     "semantic": { "algorithm": "meaning-jcs-sha256", "value": "958151c22588852ae533f1e67a3c78c75bcaeda5437597ceaf5976778c007772", "version": 1 }
   },
   "meaning": [
@@ -338,7 +338,7 @@ The fingerprints are versioned independently. Each one is `{algorithm, version, 
 | Fingerprint | Input bytes | Location |
 | --- | --- | --- |
 | `semantic` (`meaning-jcs-sha256`, v1) | SHA-256 of `cratis.screenplay.generation.meaning/1` + LF + canonical bytes of the `meaning` array | In the report |
-| `realization` (`realization-jcs-sha256`, v1) | SHA-256 of `cratis.screenplay.generation.realization/1` + LF + canonical bytes of the object `{adapters, facts, observations, projects, rules}` | In the report |
+| `realization` (`realization-jcs-sha256`, v2) | SHA-256 of `cratis.screenplay.generation.realization/2` + LF + canonical bytes of the object `{adapters, facts, observations, projects, rules}` | In the report |
 | `generatedSource` (`play-utf8-sha256`, v1) | SHA-256 of the exact UTF-8 bytes of `GeneratedScreenplayDefinition.Source`, without normalization | In the report |
 | `reportBytes` (`report-sha256`, v1) | SHA-256 of `CanonicalBytes` | Detached, in `GenerationReportResult.ReportBytes` |
 
@@ -377,7 +377,7 @@ The recommended policy has these parts:
 - **Schema identity.** Readers check `schema` first. `schemaVersion` has the form `"<major>.<minor>"`.
 - **Minor (additive) changes.** These include a new optional member, a new collection, a new enum value, a new fingerprint kind, or a new entry in the classification table for a code that was not classified before. Any change that alters canonical bytes for the same input needs at least a minor bump.
 - **Major (breaking) changes.** These include removing or renaming a member, changing a member's type or meaning, making an optional member required, removing an enum value, reclassifying an existing value, changing a sort key, the encoding, or how an identity or `id` is derived, and changing which entries a section contains. Wire enum values are camel-cased C# enum member names, so renaming an enum member is a breaking wire change.
-- **Preview changes.** `0.3` adds the optional fact member `meaning`, so realization fingerprints move once for existing input. Semantic fingerprints do not. The content suffix on colliding meaning ids is additive, because every id that `0.2` could emit is unchanged.
+- **Preview changes.** `0.3` adds the optional fact member `meaning`, which is an input to the realization fingerprint, so that fingerprint is `version` 2 (prefix `cratis.screenplay.generation.realization/2`). The semantic and generated-source fingerprints stay at `version` 1 with unchanged values. The content suffix on colliding meaning ids is additive, because every id that `0.2` could emit is unchanged.
 - **Readers.** A reader rejects an unknown `schema` or an unknown major version. It accepts a higher minor version, ignores unknown members, and keeps unknown members when it re-emits an envelope (the CLI keeps unknown fragments). Every enum is open on read: an unknown value is kept as an opaque string and treated as `uncertain` or `unresolved` for decisions, never as `represented` or as a confirmed `eventModelGap`.
 - **Writers.** A Generation release writes exactly one schema version. It never emits `unknown` for a dimension. It refuses instead.
 - **Deprecation.** A deprecated member is still written, and documented as deprecated, until the next major version. Removing it is a major change.

@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.Collections.Immutable;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using static Cratis.Screenplay.Generation.GenerationReportCanonicalJson;
 
@@ -68,6 +69,9 @@ internal static partial class GenerationReportMeaningSchema
             Definition = (GenerationReportObjectValue)_declarations[entry.Kind].Definition.Canonicalize(entry.Definition)
         })];
 
+    public static string ContentDigest(GenerationReportMeaning entry) => Convert.ToHexStringLower(SHA256.HashData(
+        Encode(GenerationReportDocumentMapping.MeaningContent(Canonicalize([entry])[0]))));
+
     public static void Validate(GenerationReport report, Action<string, string> refuse)
     {
         if (report.Fingerprints.Semantic is null && !report.Meaning.IsEmpty)
@@ -93,9 +97,6 @@ internal static partial class GenerationReportMeaningSchema
     [GeneratedRegex(@"\A\w+\z", RegexOptions.NonBacktracking)]
     private static partial Regex ConceptIdentifier();
 
-    [GeneratedRegex(@"\A[0-9a-f]{64}\z", RegexOptions.NonBacktracking)]
-    private static partial Regex ContentDigest();
-
     static void Validate(GenerationReportMeaning entry, Action<string, string> refuse)
     {
         if (entry.Kind is null || !_declarations.TryGetValue(entry.Kind, out var declaration))
@@ -104,12 +105,31 @@ internal static partial class GenerationReportMeaningSchema
             return;
         }
 
-        ValidateScope(entry, declaration.SliceOwned, refuse);
-        declaration.Definition.Validate(entry.Definition, "meaning.definition", refuse);
+        var valid = true;
+        void Refuse(string code, string path)
+        {
+            valid = false;
+            refuse(code, path);
+        }
+
+        ValidateScope(entry, declaration.SliceOwned, Refuse);
+        declaration.Definition.Validate(entry.Definition, "meaning.definition", Refuse);
         if (entry.Kind == "concept")
         {
-            ValidateConceptValues(entry.Definition, refuse);
+            ValidateConceptValues(entry.Definition, Refuse);
         }
+
+        // Content can only be canonicalized once its shape is known to be valid.
+        if (valid && !HasMatchingDigest(entry))
+        {
+            refuse(GenerationDiagnosticCodes.UnsafeReportValue, "meaning.id");
+        }
+    }
+
+    static bool HasMatchingDigest(GenerationReportMeaning entry)
+    {
+        var suffix = entry.Id.IndexOf('~');
+        return suffix < 0 || string.Equals(entry.Id[(suffix + 1)..], ContentDigest(entry), StringComparison.Ordinal);
     }
 
     static void ValidateScope(GenerationReportMeaning entry, bool sliceOwned, Action<string, string> refuse)
@@ -141,11 +161,6 @@ internal static partial class GenerationReportMeaningSchema
         var suffix = name.IndexOf('~');
         if (suffix >= 0)
         {
-            if (!ContentDigest().IsMatch(name[(suffix + 1)..]))
-            {
-                return false;
-            }
-
             name = name[..suffix];
         }
 

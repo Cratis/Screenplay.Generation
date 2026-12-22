@@ -78,6 +78,12 @@ internal sealed record ScreenplayLoweringCoverage
     public ImmutableDictionary<string, ImmutableArray<string>> Declarations { get; init; } =
         ImmutableDictionary<string, ImmutableArray<string>>.Empty.WithComparers(StringComparer.Ordinal);
 
+    /// <summary>Gets the members each declaration prints.</summary>
+    public ImmutableHashSet<(string Declaration, string Member)> Members { get; init; } = [];
+
+    /// <summary>Gets the members each declaration prints as an identifier.</summary>
+    public ImmutableHashSet<(string Declaration, string Member)> Identifiers { get; init; } = [];
+
     /// <summary>Gets the syntax node emitted for each declaration key.</summary>
     public ImmutableDictionary<string, object> Syntax { get; init; } = ImmutableDictionary<string, object>.Empty.WithComparers(StringComparer.Ordinal);
 }
@@ -89,6 +95,8 @@ internal sealed class ScreenplayLoweringCoverageBuilder
     readonly HashSet<string> _conflicted = [with(StringComparer.Ordinal)];
     readonly Dictionary<string, HashSet<string>> _declarations = [with(StringComparer.Ordinal)];
     readonly Dictionary<string, object> _syntax = [with(StringComparer.Ordinal)];
+    readonly HashSet<(string Declaration, string Member)> _members = [];
+    readonly HashSet<(string Declaration, string Member)> _identifiers = [];
 
     public bool HasOutcome(string key) => _lowered.Contains(key) || _diagnostics.ContainsKey(key);
 
@@ -107,6 +115,15 @@ internal sealed class ScreenplayLoweringCoverageBuilder
     }
 
     public void Declared(string declaration, object syntax) => _syntax[declaration] = syntax;
+
+    public void Printed(string declaration, string member, bool asIdentifier)
+    {
+        _members.Add((declaration, member));
+        if (asIdentifier)
+        {
+            _identifiers.Add((declaration, member));
+        }
+    }
 
     public void Omitted(string key, GenerationDiagnostic diagnostic) => AddDiagnostic(key, diagnostic);
 
@@ -132,7 +149,9 @@ internal sealed class ScreenplayLoweringCoverageBuilder
             item => item.Key,
             item => item.Value.Order(StringComparer.Ordinal).ToImmutableArray(),
             StringComparer.Ordinal),
-        Syntax = _syntax.ToImmutableDictionary(StringComparer.Ordinal)
+        Syntax = _syntax.ToImmutableDictionary(StringComparer.Ordinal),
+        Members = [.. _members],
+        Identifiers = [.. _identifiers]
     };
 
     void AddDiagnostic(string key, GenerationDiagnostic diagnostic)

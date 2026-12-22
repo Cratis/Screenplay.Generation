@@ -76,6 +76,7 @@ sealed class GenerationReportValidator(GenerationReport report)
 
         Fingerprint(report.Fingerprints.GeneratedSource, "fingerprints.generatedSource");
         Fingerprint(report.Fingerprints.Realization, "fingerprints.realization");
+        Classified(report.Fingerprints.Realization.Version == GenerationReportProjector.RealizationVersion, "fingerprints.realization.version");
         if (report.Fingerprints.Semantic is { } semantic)
         {
             Fingerprint(semantic, "fingerprints.semantic");

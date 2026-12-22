@@ -3,7 +3,6 @@
 
 using System.Collections.Immutable;
 using System.Globalization;
-using System.Security.Cryptography;
 using Cratis.Screenplay.Syntax;
 using Cratis.Screenplay.Syntax.Specifications;
 using static Cratis.Screenplay.Generation.GenerationReportCanonicalJson;
@@ -32,7 +31,7 @@ static class GenerationReportMeaningProjector
             var sameName = named.ToArray();
             var contents = sameName.Length == 1
                 ? sameName.ToLookup(_ => string.Empty, StringComparer.Ordinal)
-                : sameName.ToLookup(declaration => ContentDigest(declaration.Meaning), StringComparer.Ordinal);
+                : sameName.ToLookup(declaration => GenerationReportMeaningSchema.ContentDigest(declaration.Meaning), StringComparer.Ordinal);
             foreach (var content in contents)
             {
                 var entry = content.First().Meaning;
@@ -51,9 +50,6 @@ static class GenerationReportMeaningProjector
 
         return (entries.ToImmutable(), ids);
     }
-
-    static string ContentDigest(GenerationReportMeaning entry) => Convert.ToHexStringLower(SHA256.HashData(
-        Encode(GenerationReportDocumentMapping.MeaningContent(GenerationReportMeaningSchema.Canonicalize([entry])[0]))));
 
     static IEnumerable<ProjectedDeclaration> Feature(FeatureSyntax feature, string[] parent)
     {

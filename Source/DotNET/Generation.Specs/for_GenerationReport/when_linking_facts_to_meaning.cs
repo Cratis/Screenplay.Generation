@@ -29,7 +29,7 @@ public class when_linking_facts_to_meaning : given.a_report_fixture
     }
 
     [Fact]
-    void should_link_every_represented_fact() =>
+    void should_link_every_represented_fact_of_printed_members() =>
         _result.Report!.Facts.Where(fact => fact.Disposition == GenerationReportDisposition.Represented && _links[fact.Id] is null).ShouldBeEmpty();
 
     [Fact]
