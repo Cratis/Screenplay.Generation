@@ -61,11 +61,9 @@ static class GenerationReportDocumentMapping
         ("schema", StringLiteral(report.Schema)),
         ("schemaVersion", StringLiteral(report.SchemaVersion)));
 
-    public static Value Meaning(GenerationReport report) => Array(report.Meaning, entry => Object(
-        ("id", StringLiteral(entry.Id)),
-        ("kind", StringLiteral(entry.Kind)),
-        ("sliceKind", entry.SliceKind is { } kind ? StringLiteral(kind) : null),
-        ("definition", MeaningValue(entry.Definition))));
+    public static Value Meaning(GenerationReport report) => Array(report.Meaning, entry => Meaning(entry, true));
+
+    public static Value MeaningContent(GenerationReportMeaning entry) => Meaning(entry, false);
 
     public static Value Realization(GenerationReport report) => Object(
         ("adapters", Array(report.Adapters, Adapter)),
@@ -75,6 +73,12 @@ static class GenerationReportDocumentMapping
         ("rules", Array(report.Rules, Rule)));
 
     public static Value ObservationContent(GenerationReportObservation observation) => Observation(observation, false);
+
+    static Value Meaning(GenerationReportMeaning entry, bool includeId) => Object(
+        ("id", includeId ? StringLiteral(entry.Id) : null),
+        ("kind", StringLiteral(entry.Kind)),
+        ("sliceKind", entry.SliceKind is { } kind ? StringLiteral(kind) : null),
+        ("definition", MeaningValue(entry.Definition)));
 
     static GenerationReportFact Canonicalize(GenerationReportFact fact) => fact with
     {

@@ -188,7 +188,8 @@ Optional members are omitted when they are absent. Collections are always presen
   - `kind` is one of `concept`, `type` (composite type), `command`, `event`, `query`, `readModel`, `reducer` or `specification`. These are the kinds Generation lowers today (`LoweringSupport.CanLower`, `ConceptLowering`, `SpecificationSyntaxLowerer`).
   - Slice-owned kinds have a required `sliceKind` member (`stateChange`, `stateView`, `automation` or `translate`, from `SliceSyntax.Type`). `SliceLowering.BuildModule` emits the slice kind separately from the slice name, and the id contains only the name. A change to the kind alone therefore still changes the meaning.
   - `id` is `<kind>:<scope>.<Name>`. For slice-owned kinds, `<scope>` is `<Module>.<Feature>[.<Feature>...].<Slice>`. Concepts and composite types are application-level: `concept:<Name>` and `type:<Name>` have no scope.
-  - Every segment must be NFC-normalized and match the Screenplay identifier pattern for its kind: `\w+` for the concept name and `[A-Za-z_]\w*` for all other segments. Otherwise emission is refused. Two declarations with the same id also cause a refusal.
+  - Every segment must be NFC-normalized and match the Screenplay identifier pattern for its kind: `\w+` for the concept name and `[A-Za-z_]\w*` for all other segments. Otherwise emission is refused.
+  - Declarations of one kind can share a name in a slice. When their canonical content is identical, they are one entry with the plain id. When it differs, each distinct entry has the id `<kind>:<scope>.<Name>~<digest>`, where `<digest>` is the lowercase hex SHA-256 (64 characters) of the entry's canonical bytes without `id`. The digest never uses a subject, fact id, file or position, and `~` cannot occur in an identifier. Treat ids as opaque. A writer input with two entries that have the same final id is refused.
   - `definition` is an immutable value tree (`GenerationReportValue`).
   - The meaning is projected from the verified, lowered `ApplicationSyntax`. Descriptions are authoring prose, not meaning. The domain name is also excluded: it comes from the caller's `ScreenplayGenerationOptions.Domain`, not from facts, and meaning ids start at the module. Renaming the domain changes `generatedSource`, not `semantic`.
   - Every `FileReferenceSyntax` and syntax location is dropped. Wrappers that exist only because of a file are dropped too:
@@ -305,7 +306,7 @@ The writer refuses any array this table does not classify. Changing a classifica
 | `facts[].lineageEvidence`, `observations[].lineage.evidence` | Set: the evidence entry's canonical bytes | Collapse |
 | `facts` | Set: `id` | Refuse (see decision 6) |
 | `facts[].realizationFiles` | Set: path | Collapse |
-| `meaning` | Set: `id` | Refuse |
+| `meaning` | Set: `id` | Refuse. Projection collapses or suffixes colliding declarations first (decision 12) |
 | `observations` | Set: `id` | Collapse (identical canonical content, including `producer`) |
 | `meaning[].definition.properties`, and query `parameters` | Ordered: authored member order. `Canonical.Artifact` keeps `ArtifactDefinition.Properties` in order. | Kept |
 | `meaning[].definition.produces` (command) | Set: event name (`ArtifactLowering.BuildCommand` sorts them) | Collapse |
@@ -356,7 +357,7 @@ None of the following is an input to the semantic fingerprint. Each one moves it
 - Changing descriptions, diagnostic prose, or upgrading the Generation package.
 - Renaming the caller-supplied domain (`ScreenplayGenerationOptions.Domain`). That changes `generatedSource`, not `semantic`.
 
-The semantic fingerprint moves exactly when the `meaning` array changes: a represented declaration changes, appears or disappears. Equal semantic fingerprints do not mean that two runs are equally complete. Losses and dispositions remain visible in the realization section.
+The semantic fingerprint moves exactly when the `meaning` array changes: a represented declaration changes, appears or disappears. Removing one of several indistinguishable declarations does not move it, because they share one entry; the facts and `generatedSource` still show the removal. Equal semantic fingerprints do not mean that two runs are equally complete. Losses and dispositions remain visible in the realization section.
 
 Screenplay 7.31.0 already exposes `ExecutableSemanticModel.Revision`, a deterministic revision over the canonical ESM content (`Semantics/ExecutableSemanticModel.cs`). The current verifier does not produce ESM. `compiler.Compile(source)` returns a `CompilationResult<ApplicationSyntax>` (`ScreenplayDefinitionGenerator.cs`, lines 139–143).
 
@@ -427,7 +428,7 @@ The work should be delivered in this order:
 
 ## Decisions
 
-Decided 2026-12-20 by the owner's delegate, L0.
+Decisions 1 to 11 were decided 2026-12-20 by the owner's delegate, L0.
 
 1. **Meaning source and ESM.** Project meaning from the verified `ApplicationSyntax` with file references removed. ESM binding is deferred in v1 and remains a possible minor-version addition. (doc recommendation)
 2. **Versioning.** Accept the `"major.minor"` string `schemaVersion` and the additive-minor policy above. (doc recommendation)
@@ -440,6 +441,7 @@ Decided 2026-12-20 by the owner's delegate, L0.
 9. **Reader.** v1 ships only the writer, the JSON Schema and vectors, with no public reader. (doc recommendation)
 10. **Contract location.** The JSON Schema and vectors live in this repository. The CLI envelope fragment is registered under the schema constant `cratis.screenplay.generation.report`. (doc recommendation; fragment name is a conservative default)
 11. **Imperative production.** A command lowered only through its file-backed handler stays out of meaning, as in the current design. (doc recommendation)
+12. **Name collisions.** Declarations of one kind with the same name in a slice do not refuse the report. Identical entries collapse to the plain id, and distinct entries get a content-digest suffix. Ordinal and subject-based suffixes were rejected, because the first can move an id to another declaration and the second would let a namespace rename move `semantic`.
 
 ## Review record
 

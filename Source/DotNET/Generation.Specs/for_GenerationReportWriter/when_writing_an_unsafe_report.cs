@@ -40,6 +40,7 @@ public class when_writing_an_unsafe_report : given.a_report
     [InlineData("bad-fingerprint-hex", GenerationDiagnosticCodes.UnclassifiedReportValue)]
     [InlineData("empty-segment", GenerationDiagnosticCodes.UnsafeReportValue)]
     [InlineData("invalid-identifier", GenerationDiagnosticCodes.UnsafeReportValue)]
+    [InlineData("malformed-suffix", GenerationDiagnosticCodes.UnsafeReportValue)]
     [InlineData("dotted-concept", GenerationDiagnosticCodes.UnsafeReportValue)]
     [InlineData("colon-in-id", GenerationDiagnosticCodes.UnsafeReportValue)]
     [InlineData("non-nfc-name", GenerationDiagnosticCodes.UnsafeReportValue)]
@@ -69,6 +70,7 @@ public class when_writing_an_unsafe_report : given.a_report
         var attributes = DefinitionOf(("name", Text("pii")));
         cases["empty-segment"] = WithMeaning(@event with { Id = "event:Accounts..Open.Registered" });
         cases["invalid-identifier"] = WithMeaning(@event with { Id = "event:Accounts.Opening.Open.9Registered" });
+        cases["malformed-suffix"] = WithMeaning(@event with { Id = "event:Accounts.Opening.Open.Registered~abc" });
         cases["dotted-concept"] = WithMeaning(concept with { Id = "concept:Accounts.Email" });
         cases["colon-in-id"] = WithMeaning(concept with { Id = "concept:Accounts:Email" });
         cases["non-nfc-name"] = WithMeaning(Concept(DefinitionOf(("name", Text("Cafe\u0301")))));

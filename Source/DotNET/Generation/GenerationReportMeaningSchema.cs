@@ -93,6 +93,9 @@ internal static partial class GenerationReportMeaningSchema
     [GeneratedRegex(@"\A\w+\z", RegexOptions.NonBacktracking)]
     private static partial Regex ConceptIdentifier();
 
+    [GeneratedRegex(@"\A[0-9a-f]{64}\z", RegexOptions.NonBacktracking)]
+    private static partial Regex ContentDigest();
+
     static void Validate(GenerationReportMeaning entry, Action<string, string> refuse)
     {
         if (entry.Kind is null || !_declarations.TryGetValue(entry.Kind, out var declaration))
@@ -134,7 +137,19 @@ internal static partial class GenerationReportMeaningSchema
             return false;
         }
 
-        var segments = entry.Id[prefix.Length..].Split('.');
+        var name = entry.Id[prefix.Length..];
+        var suffix = name.IndexOf('~');
+        if (suffix >= 0)
+        {
+            if (!ContentDigest().IsMatch(name[(suffix + 1)..]))
+            {
+                return false;
+            }
+
+            name = name[..suffix];
+        }
+
+        var segments = name.Split('.');
         return (sliceOwned ? segments.Length >= 4 : segments.Length == 1) && segments.All(segment => IsIdentifier(segment, entry.Kind));
     }
 

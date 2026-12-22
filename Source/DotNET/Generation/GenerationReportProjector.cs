@@ -31,7 +31,9 @@ static class GenerationReportProjector
         var refusals = ImmutableArray.CreateBuilder<GenerationDiagnostic>();
         var facts = Roster(adapterRun, derivation, refusals);
         var observations = Observations(run, adapterRun, derivation, facts);
-        var (meaning, hasInvalidIdentifier) = run.IsVerified ? GenerationReportMeaningProjector.Project(run.Definition.Application) : ([], false);
+        var (meaning, _, hasInvalidIdentifier) = run.IsVerified
+            ? GenerationReportMeaningProjector.Project(run.Definition.Application)
+            : ([], new Dictionary<object, string>(), false);
         if (hasInvalidIdentifier)
         {
             refusals.Add(GenerationReportValidator.Refusal(GenerationDiagnosticCodes.UnsafeReportValue, "meaning.id"));
