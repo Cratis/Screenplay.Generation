@@ -22,6 +22,15 @@ public class a_colliding_fixture : a_report_fixture
 
     protected static string Id(JsonElement entry) => entry.GetProperty("id").GetString()!;
 
+    protected GenerationFact[] Indistinguishable() =>
+    [
+        .. Artifact(ArtifactKind.ReadModel, "Account", "View", GenerationSliceKind.StateView, 1, properties: [Property("owner", "String")]),
+        .. NamedQuery("AllAccounts", "All", 2),
+        .. NamedQuery("EveryAccount", "All", 3),
+        Relation(RelationshipKind.Returns, "AllAccounts", "Account"),
+        Relation(RelationshipKind.Returns, "EveryAccount", "Account")
+    ];
+
     GenerationFact[] NamedQuery(string subjectName, string name, int line)
     {
         var facts = Artifact(ArtifactKind.Query, subjectName, "View", GenerationSliceKind.StateView, line);

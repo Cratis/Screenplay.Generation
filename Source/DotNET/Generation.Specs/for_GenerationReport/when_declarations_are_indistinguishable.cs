@@ -7,15 +7,8 @@ public class when_declarations_are_indistinguishable : given.a_colliding_fixture
 {
     GenerationReportResult _result = null!;
 
-    void Because() => _result = Report(WithFacts([.. NamedEvent("FirstOpened"), .. NamedEvent("SecondOpened")]));
+    void Because() => _result = Report(WithFacts(Indistinguishable()));
 
     [Fact] void should_not_refuse_the_report() => _result.Refusals.ShouldBeEmpty();
-    [Fact] void should_report_one_entry_with_the_plain_id() => Entries(_result, "event").Select(Id).ShouldContainOnly(["event:Accounts.Accounts.Open.Opened"]);
-
-    GenerationFact[] NamedEvent(string subjectName)
-    {
-        var facts = Event(subjectName, "Open", Property("owner", "String"));
-        var declared = (ArtifactFact)facts[0];
-        return [declared with { Definition = declared.Definition with { Name = "Opened" } }, facts[1]];
-    }
+    [Fact] void should_report_one_entry_with_the_plain_id() => Entries(_result, "query").Select(Id).ShouldContainOnly(["query:Accounts.Accounts.View.All"]);
 }

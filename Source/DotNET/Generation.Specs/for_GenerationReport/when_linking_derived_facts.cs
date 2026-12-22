@@ -10,12 +10,18 @@ public class when_linking_derived_facts : given.a_report_fixture
     void Because()
     {
         var command = new ArtifactKey { Subject = SubjectOf("Register"), Kind = ArtifactKind.Command };
-        var @event = new ArtifactKey { Subject = SubjectOf("Registered"), Kind = ArtifactKind.Event };
+        var contact = new ArtifactKey { Subject = SubjectOf("Contact"), Kind = ArtifactKind.CompositeType };
         var evidence = EvidenceAt("Register.cs", 1);
         _links = Links(Report(WithFacts(
         [
-            .. Artifact(ArtifactKind.Command, "Register", "Register", GenerationSliceKind.StateChange, 1, properties: [Property("accountId", "Uuid"), Property("registered", "Registered")]),
-            .. Artifact(ArtifactKind.Event, "Registered", "Register", GenerationSliceKind.StateChange, 2),
+            .. Artifact(ArtifactKind.Command, "Register", "Register", GenerationSliceKind.StateChange, 1, properties: [Property("accountId", "Uuid"), Property("contact", "Contact")]),
+            new ArtifactFact
+            {
+                Id = new() { Value = "type:Contact" },
+                Subject = contact.Subject,
+                Evidence = EvidenceAt("Contact.cs", 1),
+                Definition = new() { Key = contact, Name = "Contact", Properties = [Property("email", "String")] }
+            },
             new ArtifactMemberRoleFact
             {
                 Id = new() { Value = "role:accountId" },
@@ -25,15 +31,15 @@ public class when_linking_derived_facts : given.a_report_fixture
             },
             new TypeUseBindingFact
             {
-                Id = new() { Value = "binding:registered" },
+                Id = new() { Value = "binding:contact" },
                 Subject = command.Subject,
                 Evidence = evidence,
-                Definition = new() { Member = new() { Artifact = command, Name = "registered" }, Target = @event }
+                Definition = new() { Member = new() { Artifact = command, Name = "contact" }, Target = contact }
             }
         ])));
     }
 
     [Fact] void should_link_the_role_to_the_command() => _links["role:accountId"].ShouldEqual(_links["artifact:Register"]);
-    [Fact] void should_link_the_binding_to_the_command() => _links["binding:registered"].ShouldEqual(_links["artifact:Register"]);
+    [Fact] void should_link_the_binding_to_the_command() => _links["binding:contact"].ShouldEqual(_links["artifact:Register"]);
     [Fact] void should_have_a_link_for_the_command() => _links["artifact:Register"].ShouldNotBeNull();
 }
