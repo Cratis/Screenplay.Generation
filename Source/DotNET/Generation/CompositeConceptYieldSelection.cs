@@ -84,10 +84,8 @@ static class CompositeConceptYieldSelection
 
         // Only prune candidates made unreachable by this yield. Traverse again from surviving owners
         // so references inside an otherwise unreachable cycle cannot keep that cycle alive.
-        // An artifact's reference to its own subject does not keep the composite role of that subject.
         var surviving = references
-            .Where(reference => reference.Owner is null ||
-                (reference.Owner.Subject != reference.Target.Subject && !roots.Contains(reference.Owner) && !candidates.Contains(reference.Owner)))
+            .Where(reference => reference.Owner is null || (!roots.Contains(reference.Owner) && !candidates.Contains(reference.Owner)))
             .Select(reference => reference.Target);
         var retained = Reach(surviving, byOwner);
         candidates.ExceptWith(retained);
