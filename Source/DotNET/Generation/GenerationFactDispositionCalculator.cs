@@ -317,7 +317,8 @@ internal static class GenerationFactDispositionCalculator
             .Distinct(StringComparer.Ordinal)
             .Where(context.Coverage.Diagnostics.ContainsKey)
             .SelectMany(key => context.Coverage.Diagnostics[key])
-            .Where(diagnostic => diagnostic.Code == GenerationDiagnosticCodes.UnsupportedArtifact)
+            .Where(diagnostic => diagnostic.Code == GenerationDiagnosticCodes.UnsupportedArtifact ||
+                (diagnostic.Code == GenerationDiagnosticCodes.IncompleteArtifact && GranularArtifact(fact)!.Kind == ArtifactKind.CompositeType))
             .Select(diagnostic => Associate(diagnostic, fact.Id, context)));
 
     static ArtifactKey? GranularArtifact(GenerationFact fact) => fact switch
