@@ -182,7 +182,9 @@ static class GranularFactFreezer
         FreezeDefinition(definition, path, context, d => d.Member, (frozen, member) => new()
         {
             Member = member,
-            Type = FreezeTypeUse(frozen?.Type, $"{path}.Type", context)
+            Type = FreezeTypeUse(frozen?.Type, $"{path}.Type", context),
+            UseLegacyJaggedArrayReference = frozen?.UseLegacyJaggedArrayReference ?? false,
+            CollectionOrigins = frozen?.CollectionOrigins is { } origins ? [.. origins] : null
         });
 
     static TypeUseBindingDefinition FreezeBinding(

@@ -218,7 +218,7 @@ static class GranularArtifactResolver
     {
         var typeUseFacts = member.Facts.OfType<ArtifactMemberTypeUseFact>().ToArray();
         var typeUseVariants = typeUseFacts
-            .GroupBy(fact => TypeUseCompatibilityProjections.ExactKey(fact.Definition.Type), StringComparer.Ordinal)
+            .GroupBy(fact => $"{TypeUseCompatibilityProjections.ExactKey(fact.Definition.Type)}|{JaggedArrayViews.Key(fact)}", StringComparer.Ordinal)
             .OrderBy(group => group.Key, StringComparer.Ordinal)
             .ToArray();
         typeUses = null;
@@ -299,10 +299,40 @@ static class GranularArtifactResolver
         };
     }
 
+    static bool BindsJaggedView(MemberContext member, MemberTypeUses typeUses, TypeUseBindingFact[] bindings)
+    {
+        if (!typeUses.Facts.Any(fact => JaggedArrayViews.IsViewed(fact, member.AllFacts)))
+        {
+            return false;
+        }
+
+        if (typeUses.Type is { Subject: not null } or { TargetArtifactKind: not null })
+        {
+            return !member.Fail(
+                GenerationDiagnosticCodes.InvalidTypeUseCompatibilityProjection,
+                GenerationDiagnosticOutcome.Unsupported,
+                typeUses.Facts,
+                "has a legacy property with a target type that a jagged-array view cannot carry");
+        }
+
+        if (bindings.Length == 0)
+        {
+            return false;
+        }
+
+        member.Conflict(bindings.Cast<GenerationFact>().Concat(typeUses.Facts), "binds a jagged-array view that has no target type");
+        return true;
+    }
+
     static TypeReferenceDefinition? BindTarget(MemberContext member, MemberTypeUses typeUses)
     {
         var type = typeUses.Type!;
         var bindings = member.Facts.OfType<TypeUseBindingFact>().ToArray();
+        if (BindsJaggedView(member, typeUses, bindings))
+        {
+            return null;
+        }
+
         if (PolicyConflict(member, type, bindings))
         {
             member.Conflict(bindings, "contradicts its concept-only binding policy");
@@ -324,6 +354,11 @@ static class GranularArtifactResolver
             return ApplyBinding(member, bindingVariants[0], typeUses);
         }
 
+        return UnboundTarget(member, typeUses, type);
+    }
+
+    static TypeReferenceDefinition? UnboundTarget(MemberContext member, MemberTypeUses typeUses, TypeReferenceDefinition type)
+    {
         if (typeUses.Selected?.Definition.Type.ObservedTypeSubject is null || type.Subject is not null)
         {
             return type;

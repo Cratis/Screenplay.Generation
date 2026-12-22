@@ -15,7 +15,9 @@ sealed class DotNetEnumFieldReferences(DotNetAnalysisContext context)
     public IReadOnlySet<SubjectId> ReferencedSubjects(IReadOnlyList<GenerationFact> facts) => facts
         .OfType<ArtifactFact>()
         .SelectMany(artifact => FieldsOf(artifact).Select(field => SourceReference(field)?.Subject ?? field.Property.Type.Subject))
-        .Concat(facts.OfType<ArtifactMemberTypeUseFact>().Select(fact => fact.Definition.Type.ObservedTypeSubject))
+        .Concat(facts.OfType<ArtifactMemberTypeUseFact>()
+            .Where(DotNetMemberTypeUses.NamesElementType)
+            .Select(fact => fact.Definition.Type.ObservedTypeSubject))
         .OfType<SubjectId>()
         .ToHashSet();
 

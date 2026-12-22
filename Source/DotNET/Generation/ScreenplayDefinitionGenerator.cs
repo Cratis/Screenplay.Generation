@@ -129,7 +129,21 @@ public sealed class ScreenplayDefinitionGenerator(
     /// <returns>The generated and verified definition with final fact dispositions.</returns>
     public GeneratedScreenplayDefinition Generate(
         AdapterRunSnapshot snapshot,
-        ScreenplayGenerationOptions options)
+        ScreenplayGenerationOptions options) => Run(snapshot, options).Definition;
+
+    /// <summary>
+    /// Generates one Screenplay document and projects its realization and provenance report.
+    /// </summary>
+    /// <param name="snapshot">The immutable source-adapter run snapshot.</param>
+    /// <param name="options">Options controlling the generated document.</param>
+    /// <param name="reportOptions">The report options, reserved for future use.</param>
+    /// <returns>The generated definition and canonical report, or the unchanged definition and refusal diagnostics.</returns>
+    public GenerationReportResult GenerateReport(
+        AdapterRunSnapshot snapshot,
+        ScreenplayGenerationOptions options,
+        GenerationReportOptions reportOptions) => GenerationReportProjector.Project(Run(snapshot, options));
+
+    internal GenerationRun Run(AdapterRunSnapshot snapshot, ScreenplayGenerationOptions options)
     {
         var canonicalAdapters = CanonicalAdapters(snapshot.Adapters);
         var completed = CompletedContributions(canonicalAdapters);
@@ -181,7 +195,7 @@ public sealed class ScreenplayDefinitionGenerator(
                 .Concat(runnerDiagnostics)
                 .Concat(dispositionDiagnostics));
 
-        return new()
+        var definition = new GeneratedScreenplayDefinition
         {
             Source = source,
             Application = lowering.Application,
@@ -189,6 +203,7 @@ public sealed class ScreenplayDefinitionGenerator(
             Diagnostics = diagnostics,
             AdapterRun = adapterRun
         };
+        return new(definition, snapshot.Diagnostics, [.. graph.Diagnostics], [.. lowering.Diagnostics], [.. verificationDiagnostics], dispositionDiagnostics);
     }
 
     static (GenerationFactRecord[] Records, (GenerationFactRecord Record, ImmutableArray<ReportedDiagnostic> Reported)[] Reported) Dispose(
@@ -328,10 +343,13 @@ public sealed class ScreenplayDefinitionGenerator(
         ScreenplayGenerationOptions options)
     {
         var derivation = GenerationFactDerivation.Derive(effective, options.SourcePlacementResolver);
+        var ruleDiagnostics = derivation.Rules.SelectMany(rule => rule.Diagnostics).ToArray();
+        var inputDiagnostics = effective.Diagnostics.ExceptBy(ruleDiagnostics.Select(Structural.Diagnostic), Structural.Diagnostic);
         var graph = resolver.ResolveFacts(
             effective.Facts.Where(fact => fact is not ValidatorApplicationFact).Concat(derivation.Facts.Select(record => record.Fact)),
-            diagnostics.Concat(derivation.Rules.SelectMany(rule => rule.Diagnostics)),
+            diagnostics.Concat(ruleDiagnostics).Concat(inputDiagnostics),
             effective.OmittedFacts,
+            effective.BlockingFacts,
             derivation.Facts);
         return PlacementNormalization.Complete(graph, derivation, effective.Facts);
     }

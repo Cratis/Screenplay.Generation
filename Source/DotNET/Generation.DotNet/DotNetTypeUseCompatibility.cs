@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.CodeAnalysis;
 
 namespace Cratis.Screenplay.Generation.DotNet;
@@ -18,6 +19,8 @@ public sealed record DotNetTypeUseCompatibilityResult
 /// <summary>Builds explicit one-layer compatibility views without changing the existing type-shape helpers.</summary>
 public static class DotNetTypeUseCompatibility
 {
+    const int MaximumWalkDepth = 64;
+
     /// <summary>Observes an exact Roslyn type in one traversal and selects its one-layer printable symbol.</summary>
     /// <param name="type">The exact source type symbol.</param>
     /// <param name="context">The analyzed authored source context.</param>
@@ -58,6 +61,68 @@ public static class DotNetTypeUseCompatibility
                 }
             }
         };
+    }
+
+    /// <summary>Creates an opted-in member type use for the legacy printable view of a jagged array, only when the source symbol is an array of arrays.</summary>
+    /// <param name="type">The exact source type symbol of the member.</param>
+    /// <param name="context">The analyzed authored source context.</param>
+    /// <param name="member">The artifact member the type use describes.</param>
+    /// <param name="definition">The marked observation with the collection origins read from the symbols, when the type is an array of arrays.</param>
+    /// <returns><see langword="true"/> when the member type is an array whose element is an array; otherwise, <see langword="false"/>.</returns>
+    public static bool TryCreateLegacyJaggedArrayMember(ITypeSymbol type, DotNetAnalysisContext context, ArtifactMemberKey member, [NotNullWhen(true)] out ArtifactMemberTypeUseDefinition? definition)
+    {
+        definition = null;
+        if (BoundedWalk(type) is not var (terminal, shape, origins) ||
+            !LeadsWithTwoArrays(shape, origins) ||
+            DotNetTypeShapes.TypeReferenceFor(type) is not { IsCollection: true, Name: "" })
+        {
+            return false;
+        }
+
+        definition = new()
+        {
+            Member = member,
+            Type = new()
+            {
+                Name = DotNetTypeShapes.TypeName(terminal),
+                ObservedTypeSubject = terminal is INamedTypeSymbol named ? context.SubjectForType(named) : null,
+                Shape = shape
+            },
+            UseLegacyJaggedArrayReference = true,
+            CollectionOrigins = origins
+        };
+        return true;
+    }
+
+    static bool LeadsWithTwoArrays(IReadOnlyList<TypeUseShapeKind> shape, IReadOnlyList<TypeUseCollectionOriginKind> origins) =>
+        origins is [TypeUseCollectionOriginKind.Array, TypeUseCollectionOriginKind.Array, ..] &&
+        shape.Where(kind => kind != TypeUseShapeKind.Optional).Take(2).All(kind => kind == TypeUseShapeKind.Collection);
+
+    // A self-referencing type revisits a symbol and an expanding generic never does, so both a visited set and a depth bound end the walk.
+    static (ITypeSymbol Terminal, IReadOnlyList<TypeUseShapeKind> Shape, IReadOnlyList<TypeUseCollectionOriginKind> Origins)? BoundedWalk(ITypeSymbol type)
+    {
+        List<TypeUseShapeKind> shape = [];
+        List<TypeUseCollectionOriginKind> origins = [];
+        var visited = new HashSet<ITypeSymbol>(SymbolEqualityComparer.IncludeNullability);
+        var current = type;
+        while (shape.Count < MaximumWalkDepth && visited.Add(current))
+        {
+            var (kind, next) = Next(current);
+            shape.Add(kind);
+            if (next is null)
+            {
+                return (current, shape, origins);
+            }
+
+            if (kind == TypeUseShapeKind.Collection)
+            {
+                origins.Add(current is IArrayTypeSymbol ? TypeUseCollectionOriginKind.Array : TypeUseCollectionOriginKind.Enumerable);
+            }
+
+            current = next;
+        }
+
+        return null;
     }
 
     static TypeUseDefinition Observe(ITypeSymbol type, DotNetAnalysisContext context, Func<INamedTypeSymbol, BackendScopeKey?>? scopeForType)
