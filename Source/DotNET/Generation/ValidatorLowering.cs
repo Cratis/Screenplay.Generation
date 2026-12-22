@@ -37,7 +37,7 @@ static class ValidatorLowering
             rules.Add(new ValidationRuleSyntax(rule.Member!, ValidationRuleKind.Rule, new PathExpressionSyntax(rule.Predicate!, Generated), rule.Message, Generated, FileFrom(rule.ImplementationFile)));
             foreach (var candidate in group)
             {
-                sink.Coverage.Lowered(GenerationFactSemanticKey.ValidatorApplication(candidate.Application.Definition));
+                sink.Coverage.Lowered(GenerationFactSemanticKey.ValidatorApplication(candidate.Application.Definition), GenerationFactSemanticKey.Artifact(command));
             }
         }
 

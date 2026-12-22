@@ -11,13 +11,44 @@ namespace Cratis.Screenplay.Generation;
 
 static class GenerationReportMeaningProjector
 {
-    public static (ImmutableArray<GenerationReportMeaning> Entries, bool HasInvalidIdentifier) Project(ApplicationSyntax application)
+    public static (ImmutableArray<GenerationReportMeaning> Entries, IReadOnlyDictionary<object, string> Ids, bool HasInvalidIdentifier) Project(ApplicationSyntax application)
     {
-        var entries = application.Concepts.Select(concept => Declaration("concept", concept.Name, Concept(concept), []))
-            .Concat((application.Types ?? []).Select(type => Declaration("type", type.Name, Properties(type.Properties), [])))
+        var declarations = application.Concepts.Select(concept => Declaration(concept, "concept", concept.Name, Concept(concept), []))
+            .Concat((application.Types ?? []).Select(type => Declaration(type, "type", type.Name, Properties(type.Properties), [])))
             .Concat(application.Modules.SelectMany(module => module.Features.SelectMany(feature => Feature(feature, [module.Name]))))
             .ToArray();
-        return ([.. entries.Select(entry => entry.Meaning)], entries.Any(entry => !entry.HasValidIdentifier));
+        var (entries, ids) = Identify(declarations);
+        return (entries, ids, declarations.Any(declaration => !declaration.HasValidIdentifier));
+    }
+
+    // Syntax records have value equality, so declarations are told apart by reference.
+    static (ImmutableArray<GenerationReportMeaning> Entries, IReadOnlyDictionary<object, string> Ids) Identify(ProjectedDeclaration[] declarations)
+    {
+        var entries = ImmutableArray.CreateBuilder<GenerationReportMeaning>();
+        var ids = new Dictionary<object, string>(ReferenceEqualityComparer.Instance);
+        foreach (var named in declarations.GroupBy(declaration => declaration.Meaning.Id, StringComparer.Ordinal))
+        {
+            var sameName = named.ToArray();
+            var contents = sameName.Length == 1
+                ? sameName.ToLookup(_ => string.Empty, StringComparer.Ordinal)
+                : sameName.ToLookup(declaration => GenerationReportMeaningSchema.ContentDigest(declaration.Meaning), StringComparer.Ordinal);
+            foreach (var content in contents)
+            {
+                var entry = content.First().Meaning;
+                if (contents.Count > 1)
+                {
+                    entry = entry with { Id = $"{entry.Id}~{content.Key}" };
+                }
+
+                entries.Add(entry);
+                foreach (var declaration in content)
+                {
+                    ids[declaration.Node] = entry.Id;
+                }
+            }
+        }
+
+        return (entries.ToImmutable(), ids);
     }
 
     static IEnumerable<ProjectedDeclaration> Feature(FeatureSyntax feature, string[] parent)
@@ -30,16 +61,17 @@ static class GenerationReportMeaningProjector
     static IEnumerable<ProjectedDeclaration> Slice(SliceSyntax slice, string[] scope)
     {
         var kind = CamelCase(slice.Type);
-        return slice.Commands.Select(command => Declaration("command", command.Name, Command(command), scope, kind))
-            .Concat(slice.Events.Select(item => Declaration("event", item.Name, Properties(item.Properties), scope, kind)))
-            .Concat(slice.Queries.Select(query => Declaration("query", query.Name, Query(query), scope, kind)))
-            .Concat((slice.ReadModels ?? []).Select(model => Declaration("readModel", model.Name, Properties(model.Properties), scope, kind)))
-            .Concat((slice.Reducers ?? []).Select(reducer => Declaration("reducer", reducer.Name, Reducer(reducer), scope, kind)))
-            .Concat(slice.Specifications.Select(specification => Declaration("specification", specification.Name, Specification(specification), scope, kind)));
+        return slice.Commands.Select(command => Declaration(command, "command", command.Name, Command(command), scope, kind))
+            .Concat(slice.Events.Select(item => Declaration(item, "event", item.Name, Properties(item.Properties), scope, kind)))
+            .Concat(slice.Queries.Select(query => Declaration(query, "query", query.Name, Query(query), scope, kind)))
+            .Concat((slice.ReadModels ?? []).Select(model => Declaration(model, "readModel", model.Name, Properties(model.Properties), scope, kind)))
+            .Concat((slice.Reducers ?? []).Select(reducer => Declaration(reducer, "reducer", reducer.Name, Reducer(reducer), scope, kind)))
+            .Concat(slice.Specifications.Select(specification => Declaration(specification, "specification", specification.Name, Specification(specification), scope, kind)));
     }
 
-    static ProjectedDeclaration Declaration(string kind, string name, GenerationReportObjectValue definition, string[] scope, string? sliceKind = null) =>
+    static ProjectedDeclaration Declaration(object node, string kind, string name, GenerationReportObjectValue definition, string[] scope, string? sliceKind = null) =>
         new(
+            node,
             new()
             {
                 Id = $"{kind}:{string.Join('.', scope.Append(name))}",
@@ -161,5 +193,5 @@ static class GenerationReportMeaningProjector
 
     static GenerationReportBooleanValue? Flag(bool set) => set ? new() { Value = true } : null;
 
-    readonly record struct ProjectedDeclaration(GenerationReportMeaning Meaning, bool HasValidIdentifier);
+    readonly record struct ProjectedDeclaration(object Node, GenerationReportMeaning Meaning, bool HasValidIdentifier);
 }

@@ -82,13 +82,15 @@ internal static class CompositeTypeLowering
     {
         var type = new TypeSyntax(
             definition.Name,
-            [.. definition.Properties.Select(property => ArtifactLowering.BuildProperty(property, context))],
+            ArtifactLowering.BuildProperties(definition, context),
             Generated,
             definition.Description)
         {
             File = FileFrom(definition.File)
         };
-        context.Sink.Coverage.Lowered(GenerationFactSemanticKey.Artifact(definition));
+        var declaration = GenerationFactSemanticKey.Artifact(definition);
+        context.Sink.Coverage.Declared(declaration, type);
+        context.Sink.Coverage.Lowered(declaration, declaration);
         return type;
     }
 

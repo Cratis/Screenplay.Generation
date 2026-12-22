@@ -12,7 +12,7 @@ public sealed record GenerationReport
     public const string SchemaName = "cratis.screenplay.generation.report";
 
     /// <summary>The current preview schema version in major.minor form.</summary>
-    public const string CurrentSchemaVersion = "0.2";
+    public const string CurrentSchemaVersion = "0.3";
 
     /// <summary>Gets the schema name.</summary>
     public string Schema => SchemaName;

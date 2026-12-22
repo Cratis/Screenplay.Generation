@@ -3,7 +3,7 @@ title: Realization and provenance report (design proposal)
 description: Proposed wire schema, canonical serialization, fingerprints and compatibility policy for the deterministic realization report tracked in Screenplay.Generation#24.
 ---
 
-The realization and provenance report (slice 1) and represented meaning and its fingerprint (slice 2a) are implemented. The current preview schema version is `0.2`. Fact-to-meaning links and their disposition invariant (slice 2b), and the JSON Schema and conformance vectors needed for `1.0` (slice 3), are still proposed.
+The realization and provenance report (slice 1), represented meaning and its fingerprint (slice 2a), and fact-to-meaning links with their disposition invariant (slice 2b) are implemented. Diagnostic messages are returned beside the report (slice 3a). The current preview schema version is `0.3`. The JSON Schema and conformance vectors needed for `1.0` (slice 3b) are still proposed.
 
 ## Purpose and non-goals
 
@@ -72,7 +72,7 @@ public static class GenerationReportWriter
 }
 ```
 
-The report DTOs (**proposed**) are `GenerationReport`, `GenerationReportProducer`, `GenerationReportFingerprints`, `GenerationReportFingerprint`, `GenerationReportProject`, `GenerationReportAdapter`, `GenerationReportProbeEvidence`, `GenerationReportRule`, `GenerationReportMeaning`, `GenerationReportFact`, `GenerationReportEvidence`, `GenerationReportSourceRange`, `GenerationReportFile`, `GenerationReportObservation`, `GenerationReportLineage` and `GenerationReportValue`. The enums are `GenerationReportPurpose`, `GenerationReportDisposition`, `GenerationReportCategory`, `GenerationReportFactOrigin` and `GenerationReportDocument`.
+The report DTOs (**proposed**) are `GenerationReport`, `GenerationReportProducer`, `GenerationReportFingerprints`, `GenerationReportFingerprint`, `GenerationReportProject`, `GenerationReportAdapter`, `GenerationReportProbeEvidence`, `GenerationReportRule`, `GenerationReportMeaning`, `GenerationReportFact`, `GenerationReportEvidence`, `GenerationReportSourceRange`, `GenerationReportFile`, `GenerationReportObservation`, `GenerationReportMessage`, `GenerationReportLineage` and `GenerationReportValue`. The enums are `GenerationReportPurpose`, `GenerationReportDisposition`, `GenerationReportCategory`, `GenerationReportFactOrigin` and `GenerationReportDocument`.
 
 Design rules:
 
@@ -160,7 +160,7 @@ Optional members are omitted when they are absent. Collections are always presen
   - `inputs` is present for derived facts only. It holds the `GenerationFactLineage.Inputs`, which are resolved by `FactId`.
   - `lineageEvidence` is present for derived facts only. It holds every `GenerationFactLineage.Evidence` item, projected like `evidence`. It is copied, not recomputed from the inputs, because lineage evidence can include evidence that no input fact carries as its own `Evidence`. For example, `MixedSlicePlacementNormalization` adds `ArtifactPlacementFact.MixedSliceFallback.Evidence`.
   - `realizationFiles` holds portable relative paths taken from `File` or `ImplementationFile`.
-  - `meaning` is optional and holds the id of the meaning entry the fact is lowered into.
+  - `meaning` is optional and holds the id of the meaning entry the fact is lowered into. Only a `represented` fact in a verified run has it. It is absent for every other disposition, when the meaning is omitted, and for an imperative production, which is represented by the handler and has no meaning entry (decision 11). A type binding or member role is also `represented` without a link when the lowered declaration does not print its member, or the fact's effect: a type binding links only when the printed type is the bound concept or composite rather than the observed name, a reducer prints no members, and a query marks only its `by` key as identifying. The writer refuses a link that targets no meaning entry (`GEN0107`) or sits on a fact that is not `represented` (`GEN0108`). Projection also refuses a fact that resolves to two entries (`GEN0106`).
 - **observation** has these members:
   - `id` is the lowercase hex SHA-256 of the observation's own canonical bytes without `id`. Because those bytes include `producer`, failures from different producers keep different ids.
   - `producer` records where the diagnostic was raised. It is one of the following:
@@ -188,7 +188,8 @@ Optional members are omitted when they are absent. Collections are always presen
   - `kind` is one of `concept`, `type` (composite type), `command`, `event`, `query`, `readModel`, `reducer` or `specification`. These are the kinds Generation lowers today (`LoweringSupport.CanLower`, `ConceptLowering`, `SpecificationSyntaxLowerer`).
   - Slice-owned kinds have a required `sliceKind` member (`stateChange`, `stateView`, `automation` or `translate`, from `SliceSyntax.Type`). `SliceLowering.BuildModule` emits the slice kind separately from the slice name, and the id contains only the name. A change to the kind alone therefore still changes the meaning.
   - `id` is `<kind>:<scope>.<Name>`. For slice-owned kinds, `<scope>` is `<Module>.<Feature>[.<Feature>...].<Slice>`. Concepts and composite types are application-level: `concept:<Name>` and `type:<Name>` have no scope.
-  - Every segment must be NFC-normalized and match the Screenplay identifier pattern for its kind: `\w+` for the concept name and `[A-Za-z_]\w*` for all other segments. Otherwise emission is refused. Two declarations with the same id also cause a refusal.
+  - Every segment must be NFC-normalized and match the Screenplay identifier pattern for its kind: `\w+` for the concept name and `[A-Za-z_]\w*` for all other segments. Otherwise emission is refused.
+  - Declarations of one kind can share a name in a slice. When their canonical content is identical, they are one entry with the plain id. When it differs, each distinct entry has the id `<kind>:<scope>.<Name>~<digest>`, where `<digest>` is the lowercase hex SHA-256 (64 characters) of the entry's canonical bytes without `id`. The digest never uses a subject, fact id, file or position, and `~` cannot occur in an identifier. Treat ids as opaque. A writer input with two entries that have the same final id is refused.
   - `definition` is an immutable value tree (`GenerationReportValue`).
   - The meaning is projected from the verified, lowered `ApplicationSyntax`. Descriptions are authoring prose, not meaning. The domain name is also excluded: it comes from the caller's `ScreenplayGenerationOptions.Domain`, not from facts, and meaning ids start at the module. Renaming the domain changes `generatedSource`, not `semantic`.
   - Every `FileReferenceSyntax` and syntax location is dropped. Wrappers that exist only because of a file are dropped too:
@@ -198,7 +199,7 @@ Optional members are omitted when they are absent. Collections are always presen
   - Whether a declaration is realized by a file is a realization fact, not meaning. Imperative production that is lowered only through the handler therefore shows up as facts with disposition `represented` and no meaning link. Decision 11 keeps it out of meaning rather than adding a file-free `imperative: true` flag. Meaning entries never contain a `SubjectId`, `FactId`, adapter, file or evidence.
   - Every array inside `definition` is declared either ordered or set-like (see the next section). The writer refuses an array that the schema does not classify. The field list is below.
   - A verified report includes `meaning` (possibly empty) and `fingerprints.semantic`. If the generated document does not compile or its round trip is unstable, both members are omitted; the report still includes the verification observations. A verification warning alone does not omit either member.
-  - Linking a fact to a meaning entry is proposed for slice 2b.
+  - Facts link to entries through their `meaning` member. A partially lowered fact must also be listed by an observation with outcome `unsupported`; otherwise projection refuses it (`GEN0107`, `facts.disposition`).
 
 | Kind | `definition` members |
 | --- | --- |
@@ -252,7 +253,7 @@ The example is a tiny model: one project, one adapter, one lowered event, one de
   ],
   "fingerprints": {
     "generatedSource": { "algorithm": "play-utf8-sha256", "value": "c6a57d1ce07e8eeea79138233e35689843e654d815f5e4bead756e582b6662a7", "version": 1 },
-    "realization": { "algorithm": "realization-jcs-sha256", "value": "26fb5bf48193c1a3bfedd105b7128e7782eb2b604679e90316f94bdc1b456056", "version": 1 },
+    "realization": { "algorithm": "realization-jcs-sha256", "value": "26fb5bf48193c1a3bfedd105b7128e7782eb2b604679e90316f94bdc1b456056", "version": 2 },
     "semantic": { "algorithm": "meaning-jcs-sha256", "value": "958151c22588852ae533f1e67a3c78c75bcaeda5437597ceaf5976778c007772", "version": 1 }
   },
   "meaning": [
@@ -305,7 +306,7 @@ The writer refuses any array this table does not classify. Changing a classifica
 | `facts[].lineageEvidence`, `observations[].lineage.evidence` | Set: the evidence entry's canonical bytes | Collapse |
 | `facts` | Set: `id` | Refuse (see decision 6) |
 | `facts[].realizationFiles` | Set: path | Collapse |
-| `meaning` | Set: `id` | Refuse |
+| `meaning` | Set: `id` | Refuse. Projection collapses or suffixes colliding declarations first (decision 12) |
 | `observations` | Set: `id` | Collapse (identical canonical content, including `producer`) |
 | `meaning[].definition.properties`, and query `parameters` | Ordered: authored member order. `Canonical.Artifact` keeps `ArtifactDefinition.Properties` in order. | Kept |
 | `meaning[].definition.produces` (command) | Set: event name (`ArtifactLowering.BuildCommand` sorts them) | Collapse |
@@ -317,7 +318,7 @@ The writer refuses any array this table does not classify. Changing a classifica
 | `meaning[].definition.steps` (specification) | Ordered: given events, given read models, when, then events, then read models, then queries, then errors; list order within each group | Kept |
 | Step `values`, `arguments`, `results`, and result `values` | Ordered: retain syntax order | Kept |
 
-Two observations from the same producer that differ only in their message have the same `id` and collapse to one. The prose is still available in `GenerationReportResult.Presentation`.
+Two observations from the same producer that differ only in their message have the same `id` and collapse to one. `GenerationReportResult.Presentation` pairs every reported observation id with its distinct diagnostic messages, including admission messages. Entries are sorted by `ObservationId` and then `Message`, both using ordinal comparison. Messages are returned verbatim as non-canonical display text and may include host-specific paths. If emission is refused, `Presentation` is empty; the definition's diagnostics are unchanged.
 
 The canonical bytes exclude the following, which carry no identity: diagnostic messages, `Evidence.Explanation`, `AdapterProbeEvidence.Description`, exception text and stack traces, source excerpts, `SourceRange.Path`, absolute or host-specific paths, and the `.play` text itself (only its hash is included).
 
@@ -337,7 +338,7 @@ The fingerprints are versioned independently. Each one is `{algorithm, version, 
 | Fingerprint | Input bytes | Location |
 | --- | --- | --- |
 | `semantic` (`meaning-jcs-sha256`, v1) | SHA-256 of `cratis.screenplay.generation.meaning/1` + LF + canonical bytes of the `meaning` array | In the report |
-| `realization` (`realization-jcs-sha256`, v1) | SHA-256 of `cratis.screenplay.generation.realization/1` + LF + canonical bytes of the object `{adapters, facts, observations, projects, rules}` | In the report |
+| `realization` (`realization-jcs-sha256`, v2) | SHA-256 of `cratis.screenplay.generation.realization/2` + LF + canonical bytes of the object `{adapters, facts, observations, projects, rules}` | In the report |
 | `generatedSource` (`play-utf8-sha256`, v1) | SHA-256 of the exact UTF-8 bytes of `GeneratedScreenplayDefinition.Source`, without normalization | In the report |
 | `reportBytes` (`report-sha256`, v1) | SHA-256 of `CanonicalBytes` | Detached, in `GenerationReportResult.ReportBytes` |
 
@@ -356,7 +357,7 @@ None of the following is an input to the semantic fingerprint. Each one moves it
 - Changing descriptions, diagnostic prose, or upgrading the Generation package.
 - Renaming the caller-supplied domain (`ScreenplayGenerationOptions.Domain`). That changes `generatedSource`, not `semantic`.
 
-The semantic fingerprint moves exactly when the `meaning` array changes: a represented declaration changes, appears or disappears. Equal semantic fingerprints do not mean that two runs are equally complete. Losses and dispositions remain visible in the realization section.
+The semantic fingerprint moves exactly when the `meaning` array changes: a represented declaration changes, appears or disappears. Removing one of several indistinguishable declarations does not move it, because they share one entry; the facts and `generatedSource` still show the removal. Equal semantic fingerprints do not mean that two runs are equally complete. Losses and dispositions remain visible in the realization section.
 
 Screenplay 7.31.0 already exposes `ExecutableSemanticModel.Revision`, a deterministic revision over the canonical ESM content (`Semantics/ExecutableSemanticModel.cs`). The current verifier does not produce ESM. `compiler.Compile(source)` returns a `CompilationResult<ApplicationSyntax>` (`ScreenplayDefinitionGenerator.cs`, lines 139–143).
 
@@ -373,9 +374,10 @@ If you approve binding later (decision 1), the shared pass binds the verified sy
 
 The recommended policy has these parts:
 
-- **Schema identity.** Readers check `schema` first. `schemaVersion` has the form `"<major>.<minor>"`.
+- **Schema identity.** Readers check `schema` first. `schemaVersion` has the form `"<major>.<minor>"`. `Presentation` is outside the canonical bytes and does not affect `schemaVersion`.
 - **Minor (additive) changes.** These include a new optional member, a new collection, a new enum value, a new fingerprint kind, or a new entry in the classification table for a code that was not classified before. Any change that alters canonical bytes for the same input needs at least a minor bump.
 - **Major (breaking) changes.** These include removing or renaming a member, changing a member's type or meaning, making an optional member required, removing an enum value, reclassifying an existing value, changing a sort key, the encoding, or how an identity or `id` is derived, and changing which entries a section contains. Wire enum values are camel-cased C# enum member names, so renaming an enum member is a breaking wire change.
+- **Preview changes.** `0.3` adds the optional fact member `meaning`, which is an input to the realization fingerprint, so that fingerprint is `version` 2 (prefix `cratis.screenplay.generation.realization/2`). The semantic and generated-source fingerprints stay at `version` 1 with unchanged values. The content suffix on colliding meaning ids is additive, because every id that `0.2` could emit is unchanged.
 - **Readers.** A reader rejects an unknown `schema` or an unknown major version. It accepts a higher minor version, ignores unknown members, and keeps unknown members when it re-emits an envelope (the CLI keeps unknown fragments). Every enum is open on read: an unknown value is kept as an opaque string and treated as `uncertain` or `unresolved` for decisions, never as `represented` or as a confirmed `eventModelGap`.
 - **Writers.** A Generation release writes exactly one schema version. It never emits `unknown` for a dimension. It refuses instead.
 - **Deprecation.** A deprecated member is still written, and documented as deprecated, until the next major version. Removing it is a major change.
@@ -427,7 +429,7 @@ The work should be delivered in this order:
 
 ## Decisions
 
-Decided 2026-12-20 by the owner's delegate, L0.
+Decisions 1 to 11 were decided 2026-12-20 by the owner's delegate, L0.
 
 1. **Meaning source and ESM.** Project meaning from the verified `ApplicationSyntax` with file references removed. ESM binding is deferred in v1 and remains a possible minor-version addition. (doc recommendation)
 2. **Versioning.** Accept the `"major.minor"` string `schemaVersion` and the additive-minor policy above. (doc recommendation)
@@ -440,6 +442,7 @@ Decided 2026-12-20 by the owner's delegate, L0.
 9. **Reader.** v1 ships only the writer, the JSON Schema and vectors, with no public reader. (doc recommendation)
 10. **Contract location.** The JSON Schema and vectors live in this repository. The CLI envelope fragment is registered under the schema constant `cratis.screenplay.generation.report`. (doc recommendation; fragment name is a conservative default)
 11. **Imperative production.** A command lowered only through its file-backed handler stays out of meaning, as in the current design. (doc recommendation)
+12. **Name collisions.** Declarations of one kind with the same name in a slice do not refuse the report. Identical entries collapse to the plain id, and distinct entries get a content-digest suffix. Ordinal and subject-based suffixes were rejected, because the first can move an id to another declaration and the second would let a namespace rename move `semantic`.
 
 ## Review record
 

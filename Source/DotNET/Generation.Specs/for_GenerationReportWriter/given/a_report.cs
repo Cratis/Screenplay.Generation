@@ -42,7 +42,7 @@ public class a_report : Specification
             Fingerprints = new()
             {
                 GeneratedSource = new() { Algorithm = "play-utf8-sha256", Version = 1, Value = new('a', 64) },
-                Realization = new() { Algorithm = "realization-jcs-sha256", Version = 1, Value = new('b', 64) }
+                Realization = new() { Algorithm = "realization-jcs-sha256", Version = 2, Value = new('b', 64) }
             },
             Observations =
             [

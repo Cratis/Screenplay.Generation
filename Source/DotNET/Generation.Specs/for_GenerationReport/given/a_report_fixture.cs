@@ -25,6 +25,22 @@ public class a_report_fixture : for_ScreenplayDefinitionGenerator.given.snapshot
 
     protected AdapterRunSnapshot WithFacts(params GenerationFact[] facts) => Snapshot(Completed(Adapter, facts));
 
+    protected static AdapterRunRecord NonCompleted(string id, AdapterProbeResult probe, AdapterExecutionResult execution, AdapterRunDisposition disposition) => new()
+    {
+        Considered = true,
+        Probed = probe is not AdapterProbeNotRun,
+        Executed = execution is not AdapterExecutionNotRun,
+        Descriptor = new()
+        {
+            Identity = new() { Id = id, Version = "1.0.0" },
+            SourceLanguage = AdapterSourceLanguage.SourceIndependent,
+            Category = AdapterCategory.ApplicationFramework
+        },
+        Probe = probe,
+        Execution = execution,
+        Disposition = disposition
+    };
+
     protected GenerationFact[] AllKinds(ArtifactKind? fileKind = null) =>
     [
         .. Enumeration("Open", "Closed"),
@@ -73,6 +89,15 @@ public class a_report_fixture : for_ScreenplayDefinitionGenerator.given.snapshot
     {
         using var document = JsonDocument.Parse(Json(result));
         return document.RootElement.GetProperty("meaning").Clone();
+    }
+
+    protected static Dictionary<string, string?> Links(GenerationReportResult result)
+    {
+        using var document = JsonDocument.Parse(Json(result));
+        return document.RootElement.GetProperty("facts").EnumerateArray().ToDictionary(
+            fact => fact.GetProperty("id").GetString()!,
+            fact => fact.TryGetProperty("meaning", out var meaning) ? meaning.GetString() : null,
+            StringComparer.Ordinal);
     }
 
     protected static string? Semantic(GenerationReportResult result)

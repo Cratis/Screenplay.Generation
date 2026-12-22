@@ -210,7 +210,8 @@ public sealed class ScreenplayDefinitionGenerator(
             [.. lowering.Diagnostics],
             [.. verificationDiagnostics],
             dispositionDiagnostics,
-            !verificationDiagnostics.Exists(diagnostic => diagnostic.Severity == GenerationDiagnosticSeverity.Error));
+            !verificationDiagnostics.Exists(diagnostic => diagnostic.Severity == GenerationDiagnosticSeverity.Error),
+            lowering.Coverage);
     }
 
     static (GenerationFactRecord[] Records, (GenerationFactRecord Record, ImmutableArray<ReportedDiagnostic> Reported)[] Reported) Dispose(
