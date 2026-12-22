@@ -5,7 +5,7 @@ using System.Collections.Immutable;
 
 namespace Cratis.Screenplay.Generation;
 
-/// <summary>A realization and provenance report. Schema 0.x is a preview; 1.0 arrives with the JSON Schema and conformance vectors.</summary>
+/// <summary>A realization and provenance report. Schema 0.x is a preview and may change between minor versions.</summary>
 public sealed record GenerationReport
 {
     /// <summary>The name of the generation report schema.</summary>
