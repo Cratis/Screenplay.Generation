@@ -12,6 +12,7 @@
 
     <ItemGroup>
         <None Include="../Generation/ReportContract/**/*" LinkBase="ReportContract" CopyToOutputDirectory="PreserveNewest" />
+        <None Include="../../../Documentation/guides/read-the-generation-report.md" Link="read-the-generation-report.md" CopyToOutputDirectory="PreserveNewest" />
         <PackageReference Include="Cratis.Screenplay.CanonicalCorpus" />
         <ProjectReference Include="../Generation.Contracts/Generation.Contracts.csproj" />
         <ProjectReference Include="../Generation/Generation.csproj" />

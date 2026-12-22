@@ -4,3 +4,5 @@
   href: query-input-member-derivation.md
 - name: Split mixed-kind slices
   href: split-mixed-kind-slices.md
+- name: Read the generation report
+  href: read-the-generation-report.md

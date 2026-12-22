@@ -1,0 +1,280 @@
+---
+title: Read the generation report
+description: Trace generated Screenplay declarations and omissions to their source facts, and compare or store reports from different runs.
+---
+
+Use the generation report to answer which adapters ran, which facts reached the
+`.play` file, and what Generation left out. For an immediate warning or error,
+read the generation diagnostics. Use the report when you need to follow that
+finding back to the contributing facts or evidence, or compare it with another run.
+
+## Generate a report
+
+Pass an admitted `AdapterRunSnapshot` and the same `ScreenplayGenerationOptions`
+you would pass to `Generate`. See [Build a source adapter](build-source-adapter.md)
+for how a .NET host obtains the snapshot. `GenerationReportOptions` has no settings yet.
+
+```csharp
+var result = new ScreenplayDefinitionGenerator().GenerateReport(
+    snapshot, options, new GenerationReportOptions());
+
+if (!result.Refusals.IsEmpty)
+{
+    foreach (var refusal in result.Refusals)
+    {
+        Console.Error.WriteLine($"{refusal.Code}: {refusal.Message}");
+    }
+
+    return;
+}
+
+var report = result.Report!;
+```
+
+A refusal means `Report` is null and `CanonicalBytes` is empty. The result still
+contains `Definition`, the same definition ordinary generation would return.
+Check `Definition.IsSuccess` separately: a report can be available even if the
+generated document failed verification. In that case it has no `meaning` or
+`fingerprints.semantic`.
+
+## Trace a fact
+
+In the [example report](#example-report), the fact `event:AccountOpened` has
+`disposition: represented`. Its `meaning` points to an event declaration in the
+report's `meaning` array. The legacy document `legacy-1` is `notRepresented`.
+Observation `GEN0004` lists that fact under `facts` and locates the omission in
+`Student.cs` in project `Students/Students`. The event is still represented even
+though the document could not be lowered.
+
+Look up fact references by `facts[].id`. A derived fact lists the rule that
+produced it, the input fact IDs, and the lineage evidence. An observation can
+also carry `lineage.inputs` in addition to its direct `facts` references.
+
+| Fact disposition | What happened |
+| --- | --- |
+| `represented` | Generation lowered the fact in whole or in part. Check linked observations for any loss. |
+| `reportOnly` | Generation kept the fact as provenance rather than lowering it. |
+| `notRepresented` | Generation omitted the fact and produced a diagnostic. |
+| `unresolved` | A conflict prevented Generation from resolving the fact. |
+
+## Compare two runs
+
+Compare a fingerprint's `value` only with the same fingerprint from another
+run, and only when both `algorithm` and `version` match. If either differs, the
+values are not comparable. An absent semantic fingerprint is not a match.
+
+| Fingerprint | What a match tells you |
+| --- | --- |
+| `fingerprints.semantic` | The verified declarations in `meaning` are the same. The runs can still have different losses or provenance. |
+| `fingerprints.realization` | The adapter records, facts, observations, projects, and derivation rules are the same. |
+| `fingerprints.generatedSource` | The generated `.play` text has the same UTF-8 bytes. |
+| `ReportBytes` on the result | The entire canonical JSON has the same bytes. This digest is not a field in that JSON. |
+
+## Display diagnostic messages
+
+For a person reading the report, look up `result.Presentation` entries by
+`ObservationId` and show their `Message` alongside the corresponding observation.
+An observation can have more than one message. Use the observation's structured
+fields for links and classification rather than parsing the message. The messages
+are not canonical and may contain host paths. Review or redact them before sharing.
+
+## Store the report
+
+Persist `result.CanonicalBytes` exactly as returned, for example with
+`File.WriteAllBytes(reportPath, result.CanonicalBytes.ToArray())`. Never
+re-serialize `Report` or pretty-print the bytes before saving them: that would
+not preserve the bytes covered by `ReportBytes`. Keep producer package versions
+from `result.Producer` separately if you need them.
+
+## Check the preview contract
+
+Schema `0.x` is a preview. A minor version may change the shape, so a reader
+should accept only exact `0.x` versions it knows. This guide covers `0.3`; the
+`v0.44.0` release emits `0.2`.
+
+Use the [0.3 JSON Schema](https://github.com/Cratis/Screenplay.Generation/blob/main/Source/DotNET/Generation/ReportContract/0.3/generation-report.schema.json)
+to check the shape of `0.3` reports and the
+[pinned vectors](https://github.com/Cratis/Screenplay.Generation/tree/main/Source/DotNET/Generation/ReportContract/0.3/vectors)
+to test a reader. See the [report contract](../design/realization-report.md)
+for fingerprint inputs and rules beyond shape validation.
+
+## Example report
+
+This report is formatted for reading. Save the original bytes when storing a report.
+
+```json
+{
+  "adapters": [
+    {
+      "category": "applicationFramework",
+      "considered": true,
+      "disposition": "reportOnly",
+      "executed": true,
+      "id": "critter-stack",
+      "outcome": "admitted",
+      "probeEvidence": [],
+      "probed": true,
+      "sourceLanguage": "sourceIndependent",
+      "version": "1.0.0"
+    }
+  ],
+  "facts": [
+    {
+      "disposition": "represented",
+      "evidence": {
+        "adapter": {"id": "critter-stack", "version": "1.0.0"},
+        "source": {
+          "document": "authored",
+          "endColumn": 1,
+          "endLine": 1,
+          "startColumn": 1,
+          "startLine": 1
+        },
+        "strength": "exact"
+      },
+      "family": "artifact",
+      "id": "event:AccountOpened",
+      "meaning": "event:Accounts.Accounts.Open.AccountOpened",
+      "origin": "direct",
+      "producer": {"adapter": {"id": "critter-stack", "version": "1.0.0"}},
+      "purpose": "businessMeaning",
+      "realizationFiles": ["Accounts/Open/AccountOpened.cs"],
+      "subject": "dotnet://Banking/Events.AccountOpened"
+    },
+    {
+      "disposition": "notRepresented",
+      "evidence": {
+        "adapter": {"id": "critter-stack", "version": "1.0.0"},
+        "source": {
+          "document": "authored",
+          "endColumn": 105,
+          "endLine": 5,
+          "file": {"path": "Student.cs", "project": "Students/Students"},
+          "startColumn": 83,
+          "startLine": 5
+        },
+        "strength": "exact"
+      },
+      "family": "artifact",
+      "id": "legacy-1",
+      "origin": "direct",
+      "producer": {"adapter": {"id": "critter-stack", "version": "1.0.0"}},
+      "purpose": "businessMeaning",
+      "realizationFiles": ["Student.cs"],
+      "subject": "dotnet://Students/Students/Students.Student"
+    },
+    {
+      "disposition": "notRepresented",
+      "evidence": {
+        "adapter": {"id": "critter-stack", "version": "1.0.0"},
+        "source": {
+          "document": "authored",
+          "endColumn": 105,
+          "endLine": 5,
+          "file": {"path": "Student.cs", "project": "Students/Students"},
+          "startColumn": 83,
+          "startLine": 5
+        },
+        "strength": "exact"
+      },
+      "family": "artifactPlacement",
+      "id": "placement",
+      "origin": "direct",
+      "producer": {"adapter": {"id": "critter-stack", "version": "1.0.0"}},
+      "purpose": "businessMeaning",
+      "realizationFiles": [],
+      "subject": "dotnet://Students/Students/Students.Student"
+    },
+    {
+      "disposition": "represented",
+      "evidence": {
+        "adapter": {"id": "critter-stack", "version": "1.0.0"},
+        "source": {
+          "document": "authored",
+          "endColumn": 1,
+          "endLine": 1,
+          "startColumn": 1,
+          "startLine": 1
+        },
+        "strength": "exact"
+      },
+      "family": "artifactPlacement",
+      "id": "placement:AccountOpened",
+      "meaning": "event:Accounts.Accounts.Open.AccountOpened",
+      "origin": "direct",
+      "producer": {"adapter": {"id": "critter-stack", "version": "1.0.0"}},
+      "purpose": "businessMeaning",
+      "realizationFiles": [],
+      "subject": "dotnet://Banking/Events.AccountOpened"
+    }
+  ],
+  "fingerprints": {
+    "generatedSource": {
+      "algorithm": "play-utf8-sha256",
+      "value": "963a0bfea1cd7d00734fc897bef5e970660ad95979ab51d50924d2ba297d2297",
+      "version": 1
+    },
+    "realization": {
+      "algorithm": "realization-jcs-sha256",
+      "value": "b79606503035ee52fb60d37968ffe456db7722b67fc073fd38db5ae198c14f5d",
+      "version": 2
+    },
+    "semantic": {
+      "algorithm": "meaning-jcs-sha256",
+      "value": "1f1e95022210223083a67286cf73f45cc30792c6b58bc2a3538fb687a5c93909",
+      "version": 1
+    }
+  },
+  "meaning": [
+    {
+      "definition": {"properties": []},
+      "id": "event:Accounts.Accounts.Open.AccountOpened",
+      "kind": "event",
+      "sliceKind": "stateChange"
+    }
+  ],
+  "observations": [
+    {
+      "category": "uncertainty",
+      "code": "GEN0004",
+      "disposition": "notRepresented",
+      "facts": ["legacy-1", "placement"],
+      "id": "a00c4949e22a4e4249bb13e9e01f4ee4c047d2457187d414f27da53e722a0e54",
+      "outcome": "unsupported",
+      "producer": {"stage": "lowering"},
+      "purpose": "businessMeaning",
+      "severity": "warning",
+      "source": {
+        "document": "authored",
+        "endColumn": 105,
+        "endLine": 5,
+        "file": {"path": "Student.cs", "project": "Students/Students"},
+        "startColumn": 83,
+        "startLine": 5
+      },
+      "subject": "dotnet://Students/Students/Students.Student"
+    },
+    {
+      "category": "uncertainty",
+      "code": "TEST0001",
+      "disposition": "reportOnly",
+      "facts": ["event:AccountOpened"],
+      "id": "b15e67fd081da91280d69b1f859462f35a6170cc367c86e44e0645f7ecdfe594",
+      "producer": {"adapter": {"id": "critter-stack", "version": "1.0.0"}, "stage": "contribution"},
+      "purpose": "businessMeaning",
+      "severity": "warning"
+    }
+  ],
+  "projects": [{"id": "Students/Students"}],
+  "rules": [
+    {
+      "id": "cratis.screenplay.type-use-binding",
+      "inputs": ["event:AccountOpened", "legacy-1"],
+      "outputs": [],
+      "version": "1.0.0"
+    }
+  ],
+  "schema": "cratis.screenplay.generation.report",
+  "schemaVersion": "0.3"
+}
+```
