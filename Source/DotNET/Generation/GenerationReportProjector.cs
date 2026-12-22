@@ -34,7 +34,8 @@ static class GenerationReportProjector
             ? GenerationReportMeaningProjector.Project(run.Definition.Application)
             : ([], new Dictionary<object, string>(), false);
         var facts = Roster(adapterRun, derivation, new(run, ids), refusals);
-        var observations = Observations(run, adapterRun, derivation, facts);
+        var entries = Observations(run, adapterRun, derivation, facts);
+        ImmutableArray<GenerationReportObservation> observations = [.. entries.Select(entry => entry.Observation)];
         RequireExplainedPartialLowering(adapterRun, derivation, observations, refusals);
         if (hasInvalidIdentifier)
         {
@@ -77,7 +78,19 @@ static class GenerationReportProjector
             }
         };
         var bytes = GenerationReportWriter.Write(report);
-        return result with { Report = report, CanonicalBytes = bytes, ReportBytes = Fingerprint("report-sha256", bytes.AsSpan()) };
+        return result with
+        {
+            Report = report,
+            CanonicalBytes = bytes,
+            ReportBytes = Fingerprint("report-sha256", bytes.AsSpan()),
+            Presentation =
+            [
+                .. entries.Select(entry => new GenerationReportMessage { ObservationId = entry.Observation.Id, Message = entry.Message })
+                    .Distinct()
+                    .OrderBy(message => message.ObservationId, StringComparer.Ordinal)
+                    .ThenBy(message => message.Message, StringComparer.Ordinal)
+            ]
+        };
     }
 
     static ImmutableArray<GenerationReportFact> Roster(
@@ -212,7 +225,7 @@ static class GenerationReportProjector
         Outputs = Ids(record.Outputs)
     };
 
-    static ImmutableArray<GenerationReportObservation> Observations(
+    static ImmutableArray<(GenerationReportObservation Observation, string Message)> Observations(
         GenerationRun run,
         AdapterRunSnapshot adapterRun,
         GenerationDerivationSnapshot derivation,
@@ -223,8 +236,13 @@ static class GenerationReportProjector
         return
         [
             .. run.Definition.Diagnostics.GroupBy(MatchKey, StringComparer.Ordinal)
-                .SelectMany(group => sources.Producers(group.Key).Select(origin => WithId(Observation(group.First(), origin, sources.Links(group.Key), purposes)))),
-            .. AdmissionObservations(adapterRun).Select(WithId)
+                .SelectMany(group =>
+                {
+                    var diagnostic = group.First();
+                    return sources.Producers(group.Key).Select(origin =>
+                        (WithId(Observation(diagnostic, origin, sources.Links(group.Key), purposes)), diagnostic.Message));
+                }),
+            .. AdmissionObservations(adapterRun)
         ];
     }
 
@@ -273,9 +291,9 @@ static class GenerationReportProjector
         return distinct.Length == 1 ? distinct[0] : GenerationReportPurpose.Uncertain;
     }
 
-    static IEnumerable<GenerationReportObservation> AdmissionObservations(AdapterRunSnapshot adapterRun) =>
+    static IEnumerable<(GenerationReportObservation Observation, string Message)> AdmissionObservations(AdapterRunSnapshot adapterRun) =>
         adapterRun.Adapters.SelectMany(record => record.Execution is AdapterExecutionRejected rejected
-            ? rejected.AdmissionDiagnostics.Select(diagnostic => new GenerationReportObservation
+            ? rejected.AdmissionDiagnostics.Select(diagnostic => (WithId(new GenerationReportObservation
             {
                 Id = string.Empty,
                 Code = "admission." + GenerationReportCanonicalJson.CamelCase(diagnostic.Code),
@@ -284,7 +302,7 @@ static class GenerationReportProjector
                 Category = GenerationReportCategory.Operations,
                 Disposition = GenerationReportDisposition.Rejected,
                 Producer = new() { Adapter = Identity(record.Descriptor.Identity), Stage = GenerationReportStage.Admission }
-            })
+            }), diagnostic.Message))
             : []);
 
     static GenerationReportObservation WithId(GenerationReportObservation observation)

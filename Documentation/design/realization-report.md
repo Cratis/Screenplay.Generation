@@ -3,7 +3,7 @@ title: Realization and provenance report (design proposal)
 description: Proposed wire schema, canonical serialization, fingerprints and compatibility policy for the deterministic realization report tracked in Screenplay.Generation#24.
 ---
 
-The realization and provenance report (slice 1), represented meaning and its fingerprint (slice 2a), and fact-to-meaning links with their disposition invariant (slice 2b) are implemented. The current preview schema version is `0.3`. The JSON Schema and conformance vectors needed for `1.0` (slice 3), are still proposed.
+The realization and provenance report (slice 1), represented meaning and its fingerprint (slice 2a), and fact-to-meaning links with their disposition invariant (slice 2b) are implemented. Diagnostic messages are returned beside the report (slice 3a). The current preview schema version is `0.3`. The JSON Schema and conformance vectors needed for `1.0` (slice 3b) are still proposed.
 
 ## Purpose and non-goals
 
@@ -72,7 +72,7 @@ public static class GenerationReportWriter
 }
 ```
 
-The report DTOs (**proposed**) are `GenerationReport`, `GenerationReportProducer`, `GenerationReportFingerprints`, `GenerationReportFingerprint`, `GenerationReportProject`, `GenerationReportAdapter`, `GenerationReportProbeEvidence`, `GenerationReportRule`, `GenerationReportMeaning`, `GenerationReportFact`, `GenerationReportEvidence`, `GenerationReportSourceRange`, `GenerationReportFile`, `GenerationReportObservation`, `GenerationReportLineage` and `GenerationReportValue`. The enums are `GenerationReportPurpose`, `GenerationReportDisposition`, `GenerationReportCategory`, `GenerationReportFactOrigin` and `GenerationReportDocument`.
+The report DTOs (**proposed**) are `GenerationReport`, `GenerationReportProducer`, `GenerationReportFingerprints`, `GenerationReportFingerprint`, `GenerationReportProject`, `GenerationReportAdapter`, `GenerationReportProbeEvidence`, `GenerationReportRule`, `GenerationReportMeaning`, `GenerationReportFact`, `GenerationReportEvidence`, `GenerationReportSourceRange`, `GenerationReportFile`, `GenerationReportObservation`, `GenerationReportMessage`, `GenerationReportLineage` and `GenerationReportValue`. The enums are `GenerationReportPurpose`, `GenerationReportDisposition`, `GenerationReportCategory`, `GenerationReportFactOrigin` and `GenerationReportDocument`.
 
 Design rules:
 
@@ -318,7 +318,7 @@ The writer refuses any array this table does not classify. Changing a classifica
 | `meaning[].definition.steps` (specification) | Ordered: given events, given read models, when, then events, then read models, then queries, then errors; list order within each group | Kept |
 | Step `values`, `arguments`, `results`, and result `values` | Ordered: retain syntax order | Kept |
 
-Two observations from the same producer that differ only in their message have the same `id` and collapse to one. The prose is still available in `GenerationReportResult.Presentation`.
+Two observations from the same producer that differ only in their message have the same `id` and collapse to one. `GenerationReportResult.Presentation` pairs every reported observation id with its distinct diagnostic messages, including admission messages. Entries are sorted by `ObservationId` and then `Message`, both using ordinal comparison. Messages are returned verbatim as non-canonical display text and may include host-specific paths. If emission is refused, `Presentation` is empty; the definition's diagnostics are unchanged.
 
 The canonical bytes exclude the following, which carry no identity: diagnostic messages, `Evidence.Explanation`, `AdapterProbeEvidence.Description`, exception text and stack traces, source excerpts, `SourceRange.Path`, absolute or host-specific paths, and the `.play` text itself (only its hash is included).
 
@@ -374,7 +374,7 @@ If you approve binding later (decision 1), the shared pass binds the verified sy
 
 The recommended policy has these parts:
 
-- **Schema identity.** Readers check `schema` first. `schemaVersion` has the form `"<major>.<minor>"`.
+- **Schema identity.** Readers check `schema` first. `schemaVersion` has the form `"<major>.<minor>"`. `Presentation` is outside the canonical bytes and does not affect `schemaVersion`.
 - **Minor (additive) changes.** These include a new optional member, a new collection, a new enum value, a new fingerprint kind, or a new entry in the classification table for a code that was not classified before. Any change that alters canonical bytes for the same input needs at least a minor bump.
 - **Major (breaking) changes.** These include removing or renaming a member, changing a member's type or meaning, making an optional member required, removing an enum value, reclassifying an existing value, changing a sort key, the encoding, or how an identity or `id` is derived, and changing which entries a section contains. Wire enum values are camel-cased C# enum member names, so renaming an enum member is a breaking wire change.
 - **Preview changes.** `0.3` adds the optional fact member `meaning`, which is an input to the realization fingerprint, so that fingerprint is `version` 2 (prefix `cratis.screenplay.generation.realization/2`). The semantic and generated-source fingerprints stay at `version` 1 with unchanged values. The content suffix on colliding meaning ids is additive, because every id that `0.2` could emit is unchanged.

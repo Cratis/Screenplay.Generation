@@ -23,7 +23,11 @@ public class when_identities_are_unsafe : given.a_report_fixture
             }])),
             ["duplicate-fact-across-adapters"] = Snapshot(Completed(Adapter, [artifact]), Completed(other, [artifact with { Evidence = artifact.Evidence with { Adapter = other } }]))
         };
-        _outcomes = snapshots.ToDictionary(entry => entry.Key, entry => (Report(entry.Value), Generator.Generate(entry.Value, Options)), StringComparer.Ordinal);
+        _outcomes = snapshots.ToDictionary(entry => entry.Key, entry =>
+        {
+            var snapshot = entry.Value with { Diagnostics = [ContributionNote] };
+            return (Report(snapshot), Generator.Generate(snapshot, Options));
+        }, StringComparer.Ordinal);
     }
 
     [Theory]
@@ -40,6 +44,13 @@ public class when_identities_are_unsafe : given.a_report_fixture
     [InlineData("duplicate-fact-across-adapters")]
     void should_return_no_report_or_bytes(string fixture) =>
         (_outcomes[fixture].Report is { Report: null, CanonicalBytes.IsEmpty: true, ReportBytes: null }).ShouldBeTrue();
+
+    [Theory]
+    [InlineData("rooted-file")]
+    [InlineData("parent-file")]
+    [InlineData("non-nfc-subject")]
+    [InlineData("duplicate-fact-across-adapters")]
+    void should_return_no_presentation(string fixture) => _outcomes[fixture].Report.Presentation.ShouldBeEmpty();
 
     [Theory]
     [InlineData("rooted-file")]
