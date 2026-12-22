@@ -8,7 +8,9 @@ namespace Cratis.Screenplay.Generation.DotNet;
 /// <summary>Walks the optional and collection layers of a type use, ending also for types that are collections of themselves.</summary>
 static class DotNetTypeWalk
 {
-    // A finite chain repeats a declaration at most in proportion to the nesting it was written with, so the allowance scales with that.
+    // Declarations can multiply finite layers even at a shallow use site. Leave room for those walks,
+    // but accept that some finite chains will still hit this bound.
+    const int MinimumOccurrences = 256;
     const int OccurrencesPerTypeNode = 64;
 
     /// <summary>Gets every layer from the outermost wrapper to the terminal.</summary>
@@ -19,18 +21,22 @@ static class DotNetTypeWalk
         List<(ITypeSymbol Type, TypeUseShapeKind Kind)> layers = [];
         var current = type;
         var inCollection = false;
+        var checkedCollectionTail = false;
         while (true)
         {
             var (kind, next) = Next(current);
 
             // The first collection layer is always taken, which keeps the walk in agreement with the one-layer type reference.
-            var repeats = inCollection && kind == TypeUseShapeKind.Collection && current is INamedTypeSymbol && NeverEnds(current);
+            // Once a lookahead reaches the end, the remaining suffixes are finite too.
+            var checkCollectionTail = !checkedCollectionTail && inCollection && kind == TypeUseShapeKind.Collection && current is INamedTypeSymbol;
+            var repeats = checkCollectionTail && NeverEnds(current);
             if (next is null || repeats)
             {
                 layers.Add((current, TypeUseShapeKind.Named));
                 return (layers, repeats);
             }
 
+            checkedCollectionTail |= checkCollectionTail;
             inCollection |= kind == TypeUseShapeKind.Collection;
             layers.Add((current, kind));
             current = next;
@@ -56,7 +62,7 @@ static class DotNetTypeWalk
     // A self-referencing type revisits a symbol. An expanding generic never does, but keeps repeating the same declaration.
     static bool NeverEnds(ITypeSymbol type)
     {
-        var allowance = OccurrencesPerTypeNode * SizeOf(type);
+        var allowance = Math.Max(MinimumOccurrences, OccurrencesPerTypeNode * SizeOf(type));
         var visited = new HashSet<ITypeSymbol>(SymbolEqualityComparer.IncludeNullability);
         var occurrences = new Dictionary<ISymbol, int>(SymbolEqualityComparer.Default);
         var current = type;
