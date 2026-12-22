@@ -24,4 +24,7 @@ public sealed record GenerationReportFingerprints
 
     /// <summary>Gets the fingerprint of the canonical realization entries.</summary>
     public required GenerationReportFingerprint Realization { get; init; }
+
+    /// <summary>Gets the fingerprint of represented declarations, or null when meaning was not verified or provided.</summary>
+    public GenerationReportFingerprint? Semantic { get; init; }
 }
