@@ -193,7 +193,7 @@ static class Structural
     public static string FactDefinition(GenerationFact fact) => fact switch
     {
         BackendScopeFact scope => Node("backend-scope", BackendScope(scope.Definition)),
-        ArtifactFact artifact => Node("artifact", Artifact(artifact.Definition)),
+        ArtifactFact artifact => ArtifactFactDefinition(artifact),
         ArtifactPlacementFact placement => MixedSliceFallbackStructure.WithIdentity(Node("placement", ArtifactKey(placement.Artifact), Placement(placement.Placement)), placement.MixedSliceFallback),
         ArtifactSourcePlacementCandidateFact candidate => SourcePlacementCandidateStructure.Definition(candidate.Definition),
         ArtifactDeclarationFact declaration => Node("artifact-declaration", ArtifactDeclaration(declaration.Definition)),
@@ -516,6 +516,10 @@ static class Structural
 
     static string Sequence<T>(IEnumerable<T> values, Func<T, string?> value) =>
         Node([Integer(values.Count()), .. values.Select(value)]);
+
+    static string ArtifactFactDefinition(ArtifactFact fact) => fact.YieldsToConcept
+        ? Node("artifact", Artifact(fact.Definition), Node("yields-to-concept"))
+        : Node("artifact", Artifact(fact.Definition));
 
     static string Node(params string?[] values) => string.Concat(values.Select(Encode));
 
