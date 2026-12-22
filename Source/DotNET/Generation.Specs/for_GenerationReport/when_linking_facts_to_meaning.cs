@@ -34,7 +34,7 @@ public class when_linking_facts_to_meaning : given.a_report_fixture
 
     [Fact]
     void should_link_each_fact_to_its_declaration() =>
-        _facts.Where(IsLinkable).Where(fact => !IsDeclaration(_links[fact.Id.Value], Expected(fact))).Select(fact => fact.Id.Value).ShouldBeEmpty();
+        _facts.Where(fact => IsLinkable(fact) && !IsDeclaration(_links[fact.Id.Value], Expected(fact))).Select(fact => fact.Id.Value).ShouldBeEmpty();
 
     [Fact]
     void should_link_the_derived_validator_application() =>
@@ -47,7 +47,7 @@ public class when_linking_facts_to_meaning : given.a_report_fixture
 
     [Fact]
     void should_leave_the_omitted_query_and_the_validator_declaration_unlinked() =>
-        (_links["artifact:Orphan"], _links["validator:register"]).ShouldEqual(((string?)null, (string?)null));
+        (_links["artifact:Orphan"], _links["validator:register"]).ShouldEqual((null, null));
 
     static bool IsLinkable(GenerationFact fact) =>
         fact is not (ValidatorDeclarationFact or ValidatorApplicabilityFact or EntryPointFact or ValidationActivationFact) &&
@@ -56,8 +56,7 @@ public class when_linking_facts_to_meaning : given.a_report_fixture
     static bool IsDeclaration(string? link, string expected)
     {
         var parts = expected.Split(':');
-        return link is not null &&
-            link.StartsWith($"{parts[0]}:", StringComparison.Ordinal) &&
+        return link?.StartsWith($"{parts[0]}:", StringComparison.Ordinal) == true &&
             (link.EndsWith($".{parts[1]}", StringComparison.Ordinal) || link == expected);
     }
 
