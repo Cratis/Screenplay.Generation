@@ -105,7 +105,9 @@ public static class DotNetSourceStructures
         List<DotNetSourceStructure> structures,
         List<GenerationDiagnostic> diagnostics)
     {
-        foreach (var type in new DotNetArtifactCatalog(project.Compilation).Types)
+        // Roslyn exposes every C# extension block as a nested type. A block is not a type an application can
+        // place, and blocks with the same receiver share one metadata name and therefore one subject.
+        foreach (var type in new DotNetArtifactCatalog(project.Compilation).Types.Where(_ => _.TypeKind != TypeKind.Extension))
         {
             var declarations = DotNetSource.AuthoredDeclarationsOf(type, project.AuthoredSyntaxTrees);
             if (declarations.Count == 0)
