@@ -8,8 +8,8 @@ namespace Cratis.Screenplay.Generation.DotNet;
 /// <summary>Walks the optional and collection layers of a type use, ending also for types that are collections of themselves.</summary>
 static class DotNetTypeWalk
 {
-    // Only counts steps of one declaration that do not shrink the type, so finite nesting of any depth is never cut off.
-    const int MaximumExpansions = 64;
+    // A finite chain repeats a declaration at most in proportion to the nesting it was written with, so the allowance scales with that.
+    const int OccurrencesPerTypeNode = 64;
 
     /// <summary>Gets every layer from the outermost wrapper to the terminal.</summary>
     /// <param name="type">The type at the use site.</param>
@@ -53,26 +53,18 @@ static class DotNetTypeWalk
         return collection ? (TypeUseShapeKind.Collection, element) : (TypeUseShapeKind.Named, null);
     }
 
-    // A self-referencing type revisits a symbol. An expanding generic never does, but keeps expanding the same declaration.
+    // A self-referencing type revisits a symbol. An expanding generic never does, but keeps repeating the same declaration.
     static bool NeverEnds(ITypeSymbol type)
     {
+        var allowance = OccurrencesPerTypeNode * SizeOf(type);
         var visited = new HashSet<ITypeSymbol>(SymbolEqualityComparer.IncludeNullability);
-        var expansions = new Dictionary<ISymbol, int>(SymbolEqualityComparer.Default);
+        var occurrences = new Dictionary<ISymbol, int>(SymbolEqualityComparer.Default);
         var current = type;
         while (Next(current).Next is { } next)
         {
-            if (!visited.Add(current))
+            if (!visited.Add(current) || (current is INamedTypeSymbol named && Count(occurrences, named.OriginalDefinition) > allowance))
             {
                 return true;
-            }
-
-            if (current is INamedTypeSymbol named && !IsPartOf(next, named))
-            {
-                expansions[named.OriginalDefinition] = expansions.GetValueOrDefault(named.OriginalDefinition) + 1;
-                if (expansions[named.OriginalDefinition] > MaximumExpansions)
-                {
-                    return true;
-                }
             }
 
             current = next;
@@ -81,9 +73,33 @@ static class DotNetTypeWalk
         return false;
     }
 
-    static bool IsPartOf(ITypeSymbol part, INamedTypeSymbol type) =>
-        type.TypeArguments.Any(argument =>
-            SymbolEqualityComparer.Default.Equals(argument, part) ||
-            (argument is INamedTypeSymbol named && IsPartOf(part, named)) ||
-            (argument is IArrayTypeSymbol array && SymbolEqualityComparer.Default.Equals(array.ElementType, part)));
+    static int Count(Dictionary<ISymbol, int> occurrences, ISymbol declaration) =>
+        occurrences[declaration] = occurrences.GetValueOrDefault(declaration) + 1;
+
+    // The distinct types a type is written with. Shared parts are visited once.
+    static int SizeOf(ITypeSymbol type)
+    {
+        var seen = new HashSet<ITypeSymbol>(SymbolEqualityComparer.IncludeNullability);
+        var pending = new Stack<ITypeSymbol>([type]);
+        while (pending.TryPop(out var current))
+        {
+            if (seen.Add(current))
+            {
+                foreach (var part in PartsOf(current))
+                {
+                    pending.Push(part);
+                }
+            }
+        }
+
+        return seen.Count;
+    }
+
+    static IEnumerable<ITypeSymbol> PartsOf(ITypeSymbol type) => type switch
+    {
+        IArrayTypeSymbol array => [array.ElementType],
+        INamedTypeSymbol { ContainingType: { } containing } named => named.TypeArguments.Append(containing),
+        INamedTypeSymbol named => named.TypeArguments,
+        _ => []
+    };
 }

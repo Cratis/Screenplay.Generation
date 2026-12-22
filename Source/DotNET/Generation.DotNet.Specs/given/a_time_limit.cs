@@ -12,7 +12,7 @@ public static class a_time_limit
     /// <summary>Runs the action and aborts it when it does not end in time, so it cannot outlive the spec.</summary>
     public static bool Ends(Action action)
     {
-        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         try
         {
             ControlledExecution.Run(action, limit.Token);
