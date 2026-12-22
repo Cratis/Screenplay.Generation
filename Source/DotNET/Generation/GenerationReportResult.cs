@@ -18,6 +18,16 @@ public sealed record GenerationReportProducer
     public required string Screenplay { get; init; }
 }
 
+/// <summary>Associates non-canonical display text with a report observation.</summary>
+public sealed record GenerationReportMessage
+{
+    /// <summary>Gets the id of the corresponding report observation.</summary>
+    public required string ObservationId { get; init; }
+
+    /// <summary>Gets the verbatim, non-canonical display text, which may contain host paths.</summary>
+    public required string Message { get; init; }
+}
+
 /// <summary>Returns the generated definition and either a report or refusals. Report equality is byte-for-byte equality of <see cref="CanonicalBytes"/>, not record equality.</summary>
 public sealed record GenerationReportResult
 {
@@ -38,4 +48,7 @@ public sealed record GenerationReportResult
 
     /// <summary>Gets the reasons report emission was refused.</summary>
     public ImmutableArray<GenerationDiagnostic> Refusals { get; init; } = [];
+
+    /// <summary>Gets distinct observation id and non-canonical display text pairs, sorted ordinally by id then message, or empty if emission was refused.</summary>
+    public ImmutableArray<GenerationReportMessage> Presentation { get; init; } = [];
 }

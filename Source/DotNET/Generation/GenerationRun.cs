@@ -12,4 +12,5 @@ sealed record GenerationRun(
     ImmutableArray<GenerationDiagnostic> LoweringDiagnostics,
     ImmutableArray<GenerationDiagnostic> VerificationDiagnostics,
     ImmutableArray<GenerationDiagnostic> DispositionDiagnostics,
-    bool IsVerified);
+    bool IsVerified,
+    ScreenplayLoweringCoverage Coverage);

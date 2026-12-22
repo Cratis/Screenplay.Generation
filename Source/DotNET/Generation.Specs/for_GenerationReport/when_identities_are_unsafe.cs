@@ -23,7 +23,7 @@ public class when_identities_are_unsafe : given.a_report_fixture
             }])),
             ["duplicate-fact-across-adapters"] = Snapshot(Completed(Adapter, [artifact]), Completed(other, [artifact with { Evidence = artifact.Evidence with { Adapter = other } }]))
         };
-        _outcomes = snapshots.ToDictionary(entry => entry.Key, entry => (Report(entry.Value), Generator.Generate(entry.Value, Options)), StringComparer.Ordinal);
+        _outcomes = snapshots.ToDictionary(entry => entry.Key, entry => Outcome(entry.Value with { Diagnostics = [ContributionNote] }), StringComparer.Ordinal);
     }
 
     [Theory]
@@ -46,11 +46,21 @@ public class when_identities_are_unsafe : given.a_report_fixture
     [InlineData("parent-file")]
     [InlineData("non-nfc-subject")]
     [InlineData("duplicate-fact-across-adapters")]
+    void should_return_no_presentation(string fixture) => _outcomes[fixture].Report.Presentation.ShouldBeEmpty();
+
+    [Theory]
+    [InlineData("rooted-file")]
+    [InlineData("parent-file")]
+    [InlineData("non-nfc-subject")]
+    [InlineData("duplicate-fact-across-adapters")]
     void should_return_the_unchanged_definition(string fixture)
     {
         var outcome = _outcomes[fixture];
         ProjectionOf(outcome.Report.Definition).ShouldEqual(ProjectionOf(outcome.Definition));
     }
+
+    (GenerationReportResult Report, GeneratedScreenplayDefinition Definition) Outcome(AdapterRunSnapshot snapshot) =>
+        (Report(snapshot), Generator.Generate(snapshot, Options));
 
     AdapterRunSnapshot WithFile(ArtifactFact artifact, string file) =>
         Snapshot(Completed(Adapter, [artifact with { Definition = artifact.Definition with { File = file } }]));

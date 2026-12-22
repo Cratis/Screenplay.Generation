@@ -37,6 +37,7 @@ internal static class ArtifactLowering
             .ToArray();
         MarkLowered(
             context,
+            definition,
             [.. loweredProductionRelationships.Select(_ => _.Relationship), .. loweredReadRelationships.Select(_ => _.Relationship)]);
 
         var handler = (produces.Length == 0 || hasImperativeProduction) && definition.File is not null
@@ -44,12 +45,16 @@ internal static class ArtifactLowering
             : null;
         if (handler is not null)
         {
-            MarkLowered(context, imperativeProductionRelationships);
+            // An imperative production is represented by the handler, so it links to no declaration.
+            foreach (var relationship in imperativeProductionRelationships)
+            {
+                context.Sink.Coverage.Lowered(GenerationFactSemanticKey.Relationship(relationship));
+            }
         }
 
         return new(
             definition.Name,
-            definition.Properties.Select(_ => BuildProperty(_, context)),
+            BuildProperties(definition, context),
             null,
             context.ValidationsFor(definition),
             produces,
@@ -78,7 +83,14 @@ internal static class ArtifactLowering
             .Select(_ => new QueryParameterSyntax(_.Name, BuildType(_.Type, context), Generated))
             .ToArray();
         var relationship = returns[0];
-        context.Sink.Coverage.Lowered(GenerationFactSemanticKey.Relationship(relationship));
+        var declaration = GenerationFactSemanticKey.Artifact(definition);
+        context.Sink.Coverage.Lowered(GenerationFactSemanticKey.Relationship(relationship), declaration);
+
+        // Only the property printed as the query key shows that it identifies.
+        foreach (var property in definition.Properties)
+        {
+            context.Sink.Coverage.Printed(declaration, property.Name, context.TypeTarget(property.Type), property == identifyingProperty);
+        }
 
         return new(
             definition.Name,
@@ -93,7 +105,7 @@ internal static class ArtifactLowering
 
     public static EventSyntax BuildEvent(ArtifactDefinition definition, LoweringContext context) => new(
         definition.Name,
-        definition.Properties.Select(_ => BuildProperty(_, context)),
+        BuildProperties(definition, context),
         Generated)
     {
         File = FileFrom(definition.File)
@@ -101,7 +113,7 @@ internal static class ArtifactLowering
 
     public static ReadModelSyntax BuildReadModel(ArtifactDefinition definition, LoweringContext context) => new(
         definition.Name,
-        definition.Properties.Select(_ => BuildProperty(_, context)),
+        BuildProperties(definition, context),
         Generated,
         definition.Description)
     {
@@ -136,7 +148,7 @@ internal static class ArtifactLowering
             return null;
         }
 
-        MarkLowered(context, [builds[0], .. loweredConsumes]);
+        MarkLowered(context, definition, [builds[0], .. loweredConsumes]);
 
         return new(definition.Name, readModel, rules, Generated, definition.Description);
     }
@@ -145,11 +157,18 @@ internal static class ArtifactLowering
         ? context.ArtifactName(returns[0].Key.Target, ArtifactKind.ReadModel, returns[0].Key.TargetScope)
         : null;
 
-    internal static PropertySyntax BuildProperty(PropertyDefinition property, LoweringContext context) => new(
-        property.Name,
-        BuildType(property.Type, context),
-        Generated,
-        property.IsIdentifier);
+    internal static PropertySyntax[] BuildProperties(ArtifactDefinition definition, LoweringContext context)
+    {
+        var declaration = GenerationFactSemanticKey.Artifact(definition);
+        return
+        [
+            .. definition.Properties.Select(property =>
+            {
+                context.Sink.Coverage.Printed(declaration, property.Name, context.TypeTarget(property.Type), property.IsIdentifier);
+                return new PropertySyntax(property.Name, BuildType(property.Type, context), Generated, property.IsIdentifier);
+            })
+        ];
+    }
 
     internal static TypeRefSyntax BuildType(TypeReferenceDefinition type, LoweringContext context) => new(
         context.TypeName(type),
@@ -165,11 +184,12 @@ internal static class ArtifactLowering
             },
             GenerationFactSemanticKey.Artifact(definition));
 
-    static void MarkLowered(LoweringContext context, IEnumerable<RelationshipDefinition> relationships)
+    static void MarkLowered(LoweringContext context, ArtifactDefinition owner, IEnumerable<RelationshipDefinition> relationships)
     {
+        var declaration = GenerationFactSemanticKey.Artifact(owner);
         foreach (var relationship in relationships)
         {
-            context.Sink.Coverage.Lowered(GenerationFactSemanticKey.Relationship(relationship));
+            context.Sink.Coverage.Lowered(GenerationFactSemanticKey.Relationship(relationship), declaration);
         }
     }
 }

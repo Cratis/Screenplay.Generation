@@ -23,6 +23,24 @@ internal static class GenerationFactDispositionCalculator
         DispositionInputs dispositionInputs) =>
         CalculateWithReport(facts, dispositionInputs).Records;
 
+    internal static ResolvedArtifactVariant[] AppliedVariants(ResolvedApplicationGraph graph, ArtifactKey artifact, FactId fact) =>
+    [
+        .. graph.Artifacts
+            .Where(resolved => resolved.Key == artifact)
+            .SelectMany(resolved => resolved.Variants)
+            .Where(variant => variant.SupportingFacts.Any(id => id == fact))
+    ];
+
+    internal static ArtifactKey? GranularArtifact(GenerationFact fact) => fact switch
+    {
+        ArtifactDeclarationFact declaration => declaration.Definition.Artifact,
+        ArtifactMemberDeclarationFact member => member.Definition.Member.Artifact,
+        ArtifactMemberTypeUseFact typeUse => typeUse.Definition.Member.Artifact,
+        TypeUseBindingFact binding => binding.Definition.Member.Artifact,
+        ArtifactMemberRoleFact role => role.Definition.Member.Artifact,
+        _ => null
+    };
+
     static CalculatedFactRecords CalculateWithReport(
         IEnumerable<GenerationFact> facts,
         DispositionInputs dispositionInputs)
@@ -287,12 +305,7 @@ internal static class GenerationFactDispositionCalculator
             return null;
         }
 
-        var appliedVariants = context.Graph.Artifacts
-            .Where(resolved => resolved.Key == artifact)
-            .SelectMany(resolved => resolved.Variants)
-            .ToArray()
-            .Where(variant => variant.SupportingFacts.Any(id => id == fact.Id))
-            .ToArray();
+        var appliedVariants = AppliedVariants(context.Graph, artifact, fact.Id);
         if (appliedVariants.Length == 0)
         {
             return Omitted(fact, context);
@@ -317,18 +330,9 @@ internal static class GenerationFactDispositionCalculator
             .Distinct(StringComparer.Ordinal)
             .Where(context.Coverage.Diagnostics.ContainsKey)
             .SelectMany(key => context.Coverage.Diagnostics[key])
-            .Where(diagnostic => diagnostic.Code == GenerationDiagnosticCodes.UnsupportedArtifact)
+            .Where(diagnostic => diagnostic.Code == GenerationDiagnosticCodes.UnsupportedArtifact ||
+                (diagnostic.Code == GenerationDiagnosticCodes.IncompleteArtifact && GranularArtifact(fact)!.Kind == ArtifactKind.CompositeType))
             .Select(diagnostic => Associate(diagnostic, fact.Id, context)));
-
-    static ArtifactKey? GranularArtifact(GenerationFact fact) => fact switch
-    {
-        ArtifactDeclarationFact declaration => declaration.Definition.Artifact,
-        ArtifactMemberDeclarationFact member => member.Definition.Member.Artifact,
-        ArtifactMemberTypeUseFact typeUse => typeUse.Definition.Member.Artifact,
-        TypeUseBindingFact binding => binding.Definition.Member.Artifact,
-        ArtifactMemberRoleFact role => role.Definition.Member.Artifact,
-        _ => null
-    };
 
     static bool ContributesSyntax(GenerationFact fact, bool lowered) => fact switch
     {

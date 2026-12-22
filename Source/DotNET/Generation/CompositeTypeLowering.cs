@@ -34,6 +34,7 @@ internal static class CompositeTypeLowering
         }
 
         OmitConflicts(candidates, SubjectsOf(graph, ArtifactKind.Concept), conceptNames, sink);
+        OmitEmpty(graph, candidates, sink);
         OmitCycles(candidates, sink);
         return (candidates.ToDictionary(_ => _.Key, _ => _.Value.Name, StringComparer.Ordinal), subjects);
     }
@@ -82,18 +83,39 @@ internal static class CompositeTypeLowering
     {
         var type = new TypeSyntax(
             definition.Name,
-            [.. definition.Properties.Select(property => ArtifactLowering.BuildProperty(property, context))],
+            ArtifactLowering.BuildProperties(definition, context),
             Generated,
             definition.Description)
         {
             File = FileFrom(definition.File)
         };
-        context.Sink.Coverage.Lowered(GenerationFactSemanticKey.Artifact(definition));
+        var declaration = GenerationFactSemanticKey.Artifact(definition);
+        context.Sink.Coverage.Declared(declaration, type);
+        context.Sink.Coverage.Lowered(declaration, declaration);
         return type;
     }
 
     static HashSet<string> SubjectsOf(ResolvedApplicationGraph graph, ArtifactKind kind) =>
         graph.Artifacts.Where(_ => _.Key.Kind == kind).Select(_ => _.Key.Subject.Value).ToHashSet(StringComparer.Ordinal);
+
+    static void OmitEmpty(ResolvedApplicationGraph graph, Dictionary<string, ArtifactDefinition> candidates, LoweringSink sink)
+    {
+        // Screenplay refuses a type without properties, which would fail the whole document.
+        foreach (var definition in candidates.Values.Where(_ => _.Properties.Count == 0).ToArray())
+        {
+            sink.Omit(
+                Warning(
+                    GenerationDiagnosticCodes.IncompleteArtifact,
+                    GenerationDiagnosticOutcome.Unsupported,
+                    $"Composite type '{definition.Name}' has no properties and was omitted") with
+                {
+                    Source = ScreenplayLowerer.SourceForArtifact(graph, definition.Key),
+                    Subject = definition.Key.Subject
+                },
+                GenerationFactSemanticKey.Artifact(definition));
+            candidates.Remove(definition.Key.Subject.Value);
+        }
+    }
 
     static void OmitConflicts(
         Dictionary<string, ArtifactDefinition> candidates,

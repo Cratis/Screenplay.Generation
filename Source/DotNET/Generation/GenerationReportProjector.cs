@@ -12,11 +12,12 @@ namespace Cratis.Screenplay.Generation;
 static class GenerationReportProjector
 {
     public const string SemanticAlgorithm = "meaning-jcs-sha256";
+    public const int RealizationVersion = 2;
 
     const string SemanticPrefix = "cratis.screenplay.generation.meaning/1\n";
     const string RealizationAlgorithm = "realization-jcs-sha256";
     const string SourceAlgorithm = "play-utf8-sha256";
-    const string RealizationPrefix = "cratis.screenplay.generation.realization/1\n";
+    const string RealizationPrefix = "cratis.screenplay.generation.realization/2\n";
 
     static readonly GenerationReportProducer _producer = new()
     {
@@ -29,9 +30,13 @@ static class GenerationReportProjector
         var adapterRun = run.Definition.AdapterRun!;
         var derivation = adapterRun.Derivation!;
         var refusals = ImmutableArray.CreateBuilder<GenerationDiagnostic>();
-        var facts = Roster(adapterRun, derivation, refusals);
-        var observations = Observations(run, adapterRun, derivation, facts);
-        var (meaning, hasInvalidIdentifier) = run.IsVerified ? GenerationReportMeaningProjector.Project(run.Definition.Application) : ([], false);
+        var (meaning, ids, hasInvalidIdentifier) = run.IsVerified
+            ? GenerationReportMeaningProjector.Project(run.Definition.Application)
+            : ([], new Dictionary<object, string>(), false);
+        var facts = Roster(adapterRun, derivation, new(run, ids), refusals);
+        var entries = Observations(run, adapterRun, derivation, facts);
+        ImmutableArray<GenerationReportObservation> observations = [.. entries.Select(entry => entry.Observation)];
+        RequireExplainedPartialLowering(adapterRun, derivation, observations, refusals);
         if (hasInvalidIdentifier)
         {
             refusals.Add(GenerationReportValidator.Refusal(GenerationDiagnosticCodes.UnsafeReportValue, "meaning.id"));
@@ -47,7 +52,7 @@ static class GenerationReportProjector
             Fingerprints = new()
             {
                 GeneratedSource = Placeholder(SourceAlgorithm),
-                Realization = Placeholder(RealizationAlgorithm),
+                Realization = Placeholder(RealizationAlgorithm, RealizationVersion),
                 Semantic = run.IsVerified ? Placeholder(SemanticAlgorithm) : null
             }
         };
@@ -66,19 +71,32 @@ static class GenerationReportProjector
             Fingerprints = new()
             {
                 GeneratedSource = Fingerprint(SourceAlgorithm, Encoding.UTF8.GetBytes(run.Definition.Source)),
-                Realization = Fingerprint(RealizationAlgorithm, realization),
+                Realization = Fingerprint(RealizationAlgorithm, realization, RealizationVersion),
                 Semantic = run.IsVerified
                     ? Fingerprint(SemanticAlgorithm, GenerationReportCanonicalJson.Encode(GenerationReportDocumentMapping.Meaning(report), SemanticPrefix))
                     : null
             }
         };
         var bytes = GenerationReportWriter.Write(report);
-        return result with { Report = report, CanonicalBytes = bytes, ReportBytes = Fingerprint("report-sha256", bytes.AsSpan()) };
+        return result with
+        {
+            Report = report,
+            CanonicalBytes = bytes,
+            ReportBytes = Fingerprint("report-sha256", bytes.AsSpan()),
+            Presentation =
+            [
+                .. entries.Select(entry => new GenerationReportMessage { ObservationId = entry.Observation.Id, Message = entry.Message })
+                    .Distinct()
+                    .OrderBy(message => message.ObservationId, StringComparer.Ordinal)
+                    .ThenBy(message => message.Message, StringComparer.Ordinal)
+            ]
+        };
     }
 
     static ImmutableArray<GenerationReportFact> Roster(
         AdapterRunSnapshot run,
         GenerationDerivationSnapshot derivation,
+        GenerationReportMeaningLinks links,
         ImmutableArray<GenerationDiagnostic>.Builder refusals)
     {
         var contributors = run.Adapters
@@ -89,9 +107,24 @@ static class GenerationReportProjector
             .ToLookup(entry => entry.Value, entry => entry.Identity, StringComparer.Ordinal);
         return
         [
-            .. run.Facts.Select(record => Fact(record, DirectProducer(record.Fact, contributors[record.Fact.Id.Value], refusals), GenerationReportFactOrigin.Direct, refusals)),
-            .. derivation.Facts.Select(record => Fact(record, new() { Rule = Identity(record.Lineage!.Producer) }, GenerationReportFactOrigin.Derived, refusals))
+            .. run.Facts.Select(record => Fact(record, DirectProducer(record.Fact, contributors[record.Fact.Id.Value], refusals), GenerationReportFactOrigin.Direct, links, refusals)),
+            .. derivation.Facts.Select(record => Fact(record, new() { Rule = Identity(record.Lineage!.Producer) }, GenerationReportFactOrigin.Derived, links, refusals))
         ];
+    }
+
+    static void RequireExplainedPartialLowering(
+        AdapterRunSnapshot run,
+        GenerationDerivationSnapshot derivation,
+        ImmutableArray<GenerationReportObservation> observations,
+        ImmutableArray<GenerationDiagnostic>.Builder refusals)
+    {
+        var explained = observations
+            .Where(observation => observation.Outcome == GenerationDiagnosticOutcome.Unsupported)
+            .SelectMany(observation => observation.Facts)
+            .ToHashSet(StringComparer.Ordinal);
+        refusals.AddRange(run.Facts.Concat(derivation.Facts)
+            .Where(record => record.Disposition == GenerationFactDisposition.PartiallyLowered && !explained.Contains(record.Fact.Id.Value))
+            .Select(record => GenerationReportValidator.Refusal(GenerationDiagnosticCodes.UnresolvedReportLink, "facts.disposition", record.Fact.Id.Value)));
     }
 
     static GenerationReportProducerReference DirectProducer(
@@ -114,6 +147,7 @@ static class GenerationReportProjector
         GenerationFactRecord record,
         GenerationReportProducerReference producer,
         GenerationReportFactOrigin origin,
+        GenerationReportMeaningLinks links,
         ImmutableArray<GenerationDiagnostic>.Builder refusals)
     {
         var fact = record.Fact;
@@ -123,9 +157,16 @@ static class GenerationReportProjector
             refusals.Add(GenerationReportValidator.Refusal(GenerationDiagnosticCodes.UnclassifiedReportValue, "facts.family", fact.Id.Value));
         }
 
+        var meaning = links.For(record);
+        if (meaning.Length > 1)
+        {
+            refusals.Add(GenerationReportValidator.Refusal(GenerationDiagnosticCodes.DuplicateReportIdentity, "facts.meaning", fact.Id.Value));
+        }
+
         return new()
         {
             Id = fact.Id.Value,
+            Meaning = meaning.FirstOrDefault(),
             Subject = fact.Subject.Value,
             Family = family?.Family ?? "unknown",
             Purpose = family?.Purpose ?? GenerationReportPurpose.Uncertain,
@@ -184,7 +225,7 @@ static class GenerationReportProjector
         Outputs = Ids(record.Outputs)
     };
 
-    static ImmutableArray<GenerationReportObservation> Observations(
+    static ImmutableArray<(GenerationReportObservation Observation, string Message)> Observations(
         GenerationRun run,
         AdapterRunSnapshot adapterRun,
         GenerationDerivationSnapshot derivation,
@@ -195,8 +236,13 @@ static class GenerationReportProjector
         return
         [
             .. run.Definition.Diagnostics.GroupBy(MatchKey, StringComparer.Ordinal)
-                .SelectMany(group => sources.Producers(group.Key).Select(origin => WithId(Observation(group.First(), origin, sources.Links(group.Key), purposes)))),
-            .. AdmissionObservations(adapterRun).Select(WithId)
+                .SelectMany(group =>
+                {
+                    var diagnostic = group.First();
+                    return sources.Producers(group.Key).Select(origin =>
+                        (WithId(Observation(diagnostic, origin, sources.Links(group.Key), purposes)), diagnostic.Message));
+                }),
+            .. AdmissionObservations(adapterRun)
         ];
     }
 
@@ -245,9 +291,9 @@ static class GenerationReportProjector
         return distinct.Length == 1 ? distinct[0] : GenerationReportPurpose.Uncertain;
     }
 
-    static IEnumerable<GenerationReportObservation> AdmissionObservations(AdapterRunSnapshot adapterRun) =>
+    static IEnumerable<(GenerationReportObservation Observation, string Message)> AdmissionObservations(AdapterRunSnapshot adapterRun) =>
         adapterRun.Adapters.SelectMany(record => record.Execution is AdapterExecutionRejected rejected
-            ? rejected.AdmissionDiagnostics.Select(diagnostic => new GenerationReportObservation
+            ? rejected.AdmissionDiagnostics.Select(diagnostic => (WithId(new GenerationReportObservation
             {
                 Id = string.Empty,
                 Code = "admission." + GenerationReportCanonicalJson.CamelCase(diagnostic.Code),
@@ -256,7 +302,7 @@ static class GenerationReportProjector
                 Category = GenerationReportCategory.Operations,
                 Disposition = GenerationReportDisposition.Rejected,
                 Producer = new() { Adapter = Identity(record.Descriptor.Identity), Stage = GenerationReportStage.Admission }
-            })
+            }), diagnostic.Message))
             : []);
 
     static GenerationReportObservation WithId(GenerationReportObservation observation)
@@ -310,12 +356,12 @@ static class GenerationReportProjector
 
     static GenerationReportIdentity Identity(GenerationDerivationRuleIdentity identity) => new() { Id = identity.Id, Version = identity.Version };
 
-    static GenerationReportFingerprint Placeholder(string algorithm) => new() { Algorithm = algorithm, Version = 1, Value = new('0', 64) };
+    static GenerationReportFingerprint Placeholder(string algorithm, int version = 1) => new() { Algorithm = algorithm, Version = version, Value = new('0', 64) };
 
-    static GenerationReportFingerprint Fingerprint(string algorithm, ReadOnlySpan<byte> bytes) => new()
+    static GenerationReportFingerprint Fingerprint(string algorithm, ReadOnlySpan<byte> bytes, int version = 1) => new()
     {
         Algorithm = algorithm,
-        Version = 1,
+        Version = version,
         Value = Digest(bytes)
     };
 

@@ -93,8 +93,10 @@ internal static class SliceLowering
             }
 
             lowered.Add(syntax);
-            context.Sink.Coverage.Lowered(GenerationFactSemanticKey.Artifact(artifact.Definition));
-            context.Sink.Coverage.Lowered(GenerationFactSemanticKey.Placement(artifact.Definition.Key, artifact.Placement));
+            var declaration = GenerationFactSemanticKey.Artifact(artifact.Definition);
+            context.Sink.Coverage.Declared(declaration, syntax);
+            context.Sink.Coverage.Lowered(declaration, declaration);
+            context.Sink.Coverage.Lowered(GenerationFactSemanticKey.Placement(artifact.Definition.Key, artifact.Placement), declaration);
         }
 
         return [.. lowered];

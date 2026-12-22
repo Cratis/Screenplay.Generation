@@ -211,7 +211,8 @@ internal static partial class AdapterContributionFreezer
                 Id = id,
                 Subject = subject,
                 Evidence = evidence,
-                Definition = FreezeArtifactDefinition(artifact.Definition, $"{path}.Definition", context)
+                Definition = FreezeArtifactDefinition(artifact.Definition, $"{path}.Definition", context),
+                YieldsToConcept = artifact.YieldsToConcept
             },
             ArtifactPlacementFact placement => new ArtifactPlacementFact
             {

@@ -23,6 +23,7 @@ public class when_excluding_prose_and_host_paths : given.a_report_fixture
 
     [Fact] void should_keep_canonical_bytes() => (_first.Report is not null && _first.CanonicalBytes.AsSpan().SequenceEqual(_second.CanonicalBytes.AsSpan())).ShouldBeTrue();
     [Fact] void should_keep_every_fingerprint() => Fingerprints(_first).ShouldEqual(Fingerprints(_second));
+    [Fact] void should_present_the_message() => _first.Presentation.Select(entry => entry.Message).ShouldContain("first-message");
 
     AdapterRunSnapshot WithProse(string prefix, string path)
     {
