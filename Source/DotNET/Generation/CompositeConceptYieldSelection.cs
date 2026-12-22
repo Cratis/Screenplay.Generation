@@ -84,9 +84,10 @@ static class CompositeConceptYieldSelection
 
         // Only prune candidates made unreachable by this yield. Traverse again from surviving owners
         // so references inside an otherwise unreachable cycle cannot keep that cycle alive.
-        var retained = Reach(references.Where(reference => reference.Owner is null ||
-                (!roots.Contains(reference.Owner) && !candidates.Contains(reference.Owner)))
-            .Select(reference => reference.Target), byOwner);
+        var surviving = references
+            .Where(reference => reference.Owner is null || (!roots.Contains(reference.Owner) && !candidates.Contains(reference.Owner)))
+            .Select(reference => reference.Target);
+        var retained = Reach(surviving, byOwner);
         candidates.ExceptWith(retained);
         candidates.UnionWith(roots);
         return candidates;
@@ -135,7 +136,7 @@ static class CompositeConceptYieldSelection
         HashSet<ArtifactKey> keys,
         ILookup<ArtifactKey, AdapterIdentity> nominations)
     {
-        var owned = facts.Where(fact => OwnerOf(fact) is { } owner && keys.Contains(owner) && nominations[owner].Contains(fact.Evidence.Adapter)).ToArray();
+        GenerationFact[] owned = [.. facts.Where(fact => OwnerOf(fact) is { } owner && keys.Contains(owner) && nominations[owner].Contains(fact.Evidence.Adapter))];
         var uses = owned.OfType<ArtifactMemberTypeUseFact>().Select(GenerationFactInstance.Of).ToHashSet();
         return owned.Concat(facts.Where(fact => fact switch
         {
