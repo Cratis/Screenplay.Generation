@@ -5,34 +5,56 @@ namespace Cratis.Screenplay.Generation.DotNet.for_DotNetEnumConceptFacts;
 
 public class when_an_atomic_enum_target_is_omitted : given.an_atomic_enum_application
 {
-    SubjectId _priority = null!;
-    DotNetProjectCompilation _project = null!;
-    AdapterContribution _contribution = null!;
-    GeneratedScreenplayDefinition _generated = null!;
-
-    void Establish()
-    {
-        _project = ProjectWith(true,
-            new SourceFile("/workspace/Ordering/Priority.cs", "namespace Ordering; public enum Priority { Normal = 1, AlsoNormal = 1 }"),
-            new SourceFile("/workspace/Ordering/PlaceOrder.cs", "namespace Ordering; public record PlaceOrder(Priority Primary, Priority? Secondary);"));
-        _priority = _project.SubjectForType(TypeNamed(_project.Compilation, "Ordering.Priority"));
-    }
+    const string Flags = "[System.Flags] public enum Priority { High = 1, Low = 2 }";
+    const string Aliases = "public enum Priority { Normal = 1, AlsoNormal = 1 }";
+    readonly Dictionary<(string Diagnostic, bool OptionalElementsOnly), (AdapterContribution Contribution, GeneratedScreenplayDefinition Generated)> _results = [];
 
     void Because()
     {
-        _contribution = DotNetEnumConceptFacts.AddToAtomic(new([_project]), AtomicCommand(_project, RegisteredConcept(_project, "Ordering.Priority")));
-        _generated = Generate(_contribution);
+        Observe(Flags, registered: false);
+        Observe(Aliases, registered: true);
+        Observe(Aliases, registered: true, optionalElementsOnly: true);
     }
 
-    [Fact] void should_omit_the_target_for_each_exact_member_use() => _contribution.Facts.OfType<TypeUseTargetOmittedFact>()
-        .Select(fact => fact.Definition.Member)
-        .ShouldContainOnly([.. _contribution.Facts.OfType<ArtifactMemberTypeUseFact>().Select(fact => fact.Definition.Member)]);
+    [Theory]
+    [InlineData(DotNetEnumDiagnosticCodes.FlagsEnumOmitted, false)]
+    [InlineData(DotNetEnumDiagnosticCodes.EnumNumbersNotPreserved, false)]
+    [InlineData(DotNetEnumDiagnosticCodes.EnumNumbersNotPreserved, true)]
+    void should_omit_the_target_once_per_exact_member_use(string diagnostic, bool optionalElementsOnly)
+    {
+        var contribution = _results[(diagnostic, optionalElementsOnly)].Contribution;
+        contribution.Facts.OfType<TypeUseTargetOmittedFact>().Select(fact => fact.Definition.Member.Name)
+            .ShouldContainOnly(optionalElementsOnly ? ["elements"] : ["primary", "secondary", "optional", "elements"]);
+    }
 
-    [Fact] void should_not_retain_the_registered_enum_with_unrepresentable_numbering() =>
-        _contribution.Facts.OfType<ArtifactDeclarationFact>().Any(fact => fact.Subject == _priority).ShouldBeFalse();
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    void should_not_retain_the_registered_enum_with_unrepresentable_numbering(bool optionalElementsOnly) =>
+        _results[(DotNetEnumDiagnosticCodes.EnumNumbersNotPreserved, optionalElementsOnly)].Contribution.Facts
+            .OfType<ArtifactDeclarationFact>().Any(fact => fact.Definition.Artifact.Kind == ArtifactKind.Concept).ShouldBeFalse();
 
-    [Fact] void should_generate_without_a_missing_target() => _generated.IsSuccess.ShouldBeTrue();
+    [Theory]
+    [InlineData(DotNetEnumDiagnosticCodes.FlagsEnumOmitted, false)]
+    [InlineData(DotNetEnumDiagnosticCodes.EnumNumbersNotPreserved, false)]
+    [InlineData(DotNetEnumDiagnosticCodes.EnumNumbersNotPreserved, true)]
+    void should_generate_without_errors(string diagnostic, bool optionalElementsOnly) =>
+        _results[(diagnostic, optionalElementsOnly)].Generated.Diagnostics
+            .Where(item => item.Severity == GenerationDiagnosticSeverity.Error).Select(item => item.Code).ShouldBeEmpty();
 
-    [Fact] void should_report_one_numbering_diagnostic_for_both_uses() =>
-        _generated.Diagnostics.Count(diagnostic => diagnostic.Code == DotNetEnumDiagnosticCodes.EnumNumbersNotPreserved).ShouldEqual(1);
+    [Theory]
+    [InlineData(DotNetEnumDiagnosticCodes.FlagsEnumOmitted)]
+    [InlineData(DotNetEnumDiagnosticCodes.EnumNumbersNotPreserved)]
+    void should_report_one_omission_diagnostic_for_multiple_uses(string diagnostic) =>
+        _results[(diagnostic, false)].Generated.Diagnostics.Count(item => item.Code == diagnostic).ShouldEqual(1);
+
+    void Observe(string declaration, bool registered, bool optionalElementsOnly = false)
+    {
+        var members = optionalElementsOnly ? "List<Priority?> Elements" : "Priority Primary, List<Priority>? Secondary, Priority? Optional, List<Priority?> Elements";
+        var project = EnumCommand(declaration, members);
+        var input = registered ? AtomicCommand(project, RegisteredConcept(project, "Ordering.Priority")) : AtomicCommand(project);
+        var contribution = DotNetEnumConceptFacts.AddToAtomic(new([project]), WithOptionalElementView(project, input));
+        var diagnostic = registered ? DotNetEnumDiagnosticCodes.EnumNumbersNotPreserved : DotNetEnumDiagnosticCodes.FlagsEnumOmitted;
+        _results[(diagnostic, optionalElementsOnly)] = (contribution, Generate(contribution));
+    }
 }

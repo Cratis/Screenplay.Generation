@@ -5,6 +5,32 @@ namespace Cratis.Screenplay.Generation.DotNet.for_DotNetEnumConceptFacts.given;
 
 public class an_atomic_enum_application : an_enum_application
 {
+    protected static DotNetProjectCompilation EnumCommand(string declaration, string members) => ProjectWith(true,
+        new SourceFile("/workspace/Ordering/Priority.cs", $"namespace Ordering; {declaration}"),
+        new SourceFile("/workspace/Ordering/PlaceOrder.cs", $"using System.Collections.Generic; namespace Ordering; public record PlaceOrder({members});"));
+
+    protected static AdapterContribution WithOptionalElementView(DotNetProjectCompilation project, AdapterContribution contribution)
+    {
+        var use = contribution.Facts.OfType<ArtifactMemberTypeUseFact>().Single(fact => fact.Definition.Member.Name == "elements");
+        var command = TypeNamed(project.Compilation, "Ordering.PlaceOrder");
+        var property = command.GetMembers("Elements").OfType<IPropertySymbol>().Single();
+        var projected = DotNetTypeUseCompatibility.Project(property.Type, new([project]), use.Id);
+        return contribution with
+        {
+            Facts =
+            [
+                .. contribution.Facts.Select(fact => fact == use ? use with { Definition = use.Definition with { Type = projected.Observation } } : fact),
+                new TypeUseCompatibilityProjectionFact
+                {
+                    Id = new FactId { Value = $"{use.Id.Value}:view" },
+                    Subject = use.Subject,
+                    Evidence = use.Evidence,
+                    Definition = projected.Projection
+                }
+            ]
+        };
+    }
+
     protected static AdapterContribution AtomicCommand(DotNetProjectCompilation project, params GenerationFact[] additionalFacts)
     {
         var type = TypeNamed(project.Compilation, "Ordering.PlaceOrder");

@@ -27,9 +27,10 @@ public static class DotNetEnumConceptFacts
     /// Nominates authored enum concepts and representations for exact, unscoped enum targets observed by member type uses.
     /// </summary>
     /// <remarks>
-    /// New declarations yield to name conflicts during generation. Unrepresentable enums without a retained declaration
-    /// produce target omissions without changing the type uses. An existing atomic enum declaration is removed if its numbers cannot be preserved.
-    /// Type uses that mix optional and collection shapes do not nominate enum concepts.
+    /// New declarations yield to name conflicts during generation. Optional collections can nominate enum concepts,
+    /// but collections with optional elements cannot. If a nominated enum cannot be represented and no declaration is retained,
+    /// or an existing declaration is removed because its numbers cannot be preserved, all its unscoped member type uses
+    /// from this adapter receive target omissions without changing the type uses.
     /// </remarks>
     /// <param name="context">The analyzed projects establishing source authority and exact type subjects.</param>
     /// <param name="contribution">The adapter's contribution containing its member type uses and declarations.</param>

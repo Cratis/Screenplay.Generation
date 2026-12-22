@@ -9,24 +9,28 @@ static class DotNetAtomicEnumNominations
     {
         var uses = contribution.Facts.OfType<ArtifactMemberTypeUseFact>()
             .Where(use => use.Evidence.Adapter == contribution.Adapter &&
-                use.Definition.Type is { ObservedTypeSubject: not null, ObservedScope: null } type &&
-                !MixesOptionalAndCollection(type))
+                use.Definition.Type is { ObservedTypeSubject: not null, ObservedScope: null })
             .ToLookup(use => use.Definition.Type.ObservedTypeSubject!);
         var declared = contribution.Facts.OfType<ArtifactDeclarationFact>()
             .Where(IsUnscopedConcept).Select(fact => fact.Subject).ToHashSet();
-        var nominations = new DotNetEnumFieldReferences(context).NominationsFor(uses.Select(group => group.Key).ToHashSet(), contribution.Adapter);
+        var nominating = uses.Where(group => group.Any(CanNominate)).Select(group => group.Key).ToHashSet();
+        var candidates = nominating.Concat(declared.Where(uses.Contains)).ToHashSet();
+        var nominations = new DotNetEnumFieldReferences(context).NominationsFor(candidates, contribution.Adapter);
         var emission = new AtomicEmission(contribution, declared);
         foreach (var nomination in nominations)
         {
-            emission.Add(nomination, uses[nomination.Subject]);
+            if (nominating.Contains(nomination.Subject) || nomination.HasUnpreservableNumbers)
+            {
+                emission.Add(nomination, uses[nomination.Subject]);
+            }
         }
 
         return emission.ToContribution();
     }
 
-    // Neither nesting of an optional with a collection is a concept reference in the compatibility path.
-    static bool MixesOptionalAndCollection(TypeUseDefinition type) =>
-        type.Shape.Contains(TypeUseShapeKind.Optional) && type.Shape.Contains(TypeUseShapeKind.Collection);
+    // Optional elements lose the enum target in the compatibility view; optional collections retain it.
+    static bool CanNominate(ArtifactMemberTypeUseFact use) => !use.Definition.Type.Shape
+        .SkipWhile(kind => kind != TypeUseShapeKind.Collection).Contains(TypeUseShapeKind.Optional);
 
     static bool IsUnscopedConcept(ArtifactDeclarationFact fact) =>
         fact.Definition.Artifact is { Kind: ArtifactKind.Concept, Scope: null };
@@ -77,6 +81,7 @@ static class DotNetAtomicEnumNominations
         readonly List<GenerationFact> _facts = [.. contribution.Facts];
         readonly List<GenerationDiagnostic> _diagnostics = [.. contribution.Diagnostics];
         readonly HashSet<SubjectId> _unnumberable = [];
+        readonly HashSet<FactId> _factIds = [.. contribution.Facts.Select(fact => fact.Id)];
         readonly HashSet<ArtifactMemberKey> _omittedMembers =
         [
             .. contribution.Facts.OfType<TypeUseTargetOmittedFact>().Select(fact => fact.Definition.Member)
@@ -95,7 +100,10 @@ static class DotNetAtomicEnumNominations
                     _facts.Add(YieldingDeclaration(nomination));
                 }
 
-                _facts.Add(representation);
+                if (_factIds.Add(representation.Id))
+                {
+                    _facts.Add(representation);
+                }
             }
         }
 
@@ -114,7 +122,7 @@ static class DotNetAtomicEnumNominations
             }
             else if (declared.Contains(nomination.Subject))
             {
-                _diagnostics.Add(omission);
+                ReportOmissionOnce(omission);
                 return;
             }
 
@@ -124,6 +132,14 @@ static class DotNetAtomicEnumNominations
                 {
                     _facts.Add(OmittedTarget(use, nomination.Evidence, omission));
                 }
+            }
+        }
+
+        void ReportOmissionOnce(GenerationDiagnostic omission)
+        {
+            if (!_diagnostics.Contains(omission))
+            {
+                _diagnostics.Add(omission);
             }
         }
     }
