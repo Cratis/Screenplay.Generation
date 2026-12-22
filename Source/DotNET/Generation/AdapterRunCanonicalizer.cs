@@ -170,7 +170,25 @@ static class AdapterRunCanonicalizer
         ConceptRepresentationFact representation => representation with { Definition = ConceptRepresentation(representation.Definition) },
         ConceptAttributeFact attribute => attribute with { Definition = ConceptAttribute(attribute.Definition) },
         ConceptValidationRuleFact validation => validation with { Definition = ConceptValidationRule(validation.Definition) },
+        ValidatorDeclarationFact or ValidationActivationFact or ValidatorApplicationFact => ValidatorFactDefinition(fact),
         _ => SpecificationFactDefinition(fact)
+    };
+
+    static GenerationFact ValidatorFactDefinition(GenerationFact fact) => fact switch
+    {
+        ValidatorDeclarationFact { Definition: { Rules: { } rules } definition } declaration => declaration with
+        {
+            Definition = definition with { Rules = [.. rules.OrderBy(rule => rule?.RuleIdentity, StringComparer.Ordinal).ThenBy(Structural.ValidatorRule, StringComparer.Ordinal)] }
+        },
+        ValidationActivationFact { Definition: { Visibilities: { } visibilities } definition } activation => activation with
+        {
+            Definition = definition with { Visibilities = [.. visibilities.Order(StringComparer.Ordinal)] }
+        },
+        ValidatorApplicationFact { Definition: { RuleIdentities: { } identities } definition } application => application with
+        {
+            Definition = definition with { RuleIdentities = [.. identities.Order(StringComparer.Ordinal)] }
+        },
+        _ => fact
     };
 
     static GenerationFact SpecificationFactDefinition(GenerationFact fact) => fact switch
@@ -600,7 +618,15 @@ static class AdapterRunCanonicalizer
         Artifact = definition.Artifact is null ? null : ArtifactKey(definition.Artifact),
         ErrorCode = definition.ErrorCode,
         ErrorMessage = definition.ErrorMessage,
-        Values = [.. definition.Values.Select(SpecificationValueKey)]
+        Values = [.. definition.Values.Select(SpecificationValueKey)],
+        EventSource = definition.EventSource is null ? null : SpecificationEventSource(definition.EventSource)
+    };
+
+    static SpecificationEventSource SpecificationEventSource(SpecificationEventSource source) => new()
+    {
+        Kind = source.Kind,
+        Type = source.Type is null ? null : TypeReference(source.Type),
+        Scalar = source.Scalar
     };
 
     static SpecificationValueDefinition SpecificationValue(SpecificationValueDefinition definition) => new()

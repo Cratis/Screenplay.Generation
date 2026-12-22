@@ -17,17 +17,25 @@ internal static class SpecificationAdmission
         ResolvedSpecificationFacts facts,
         IReadOnlyList<ResolvedArtifact> artifacts,
         IReadOnlyList<ResolvedArtifactPlacement> placements,
+        IReadOnlyList<ResolvedRelationship> relationships,
+        IReadOnlyList<ResolvedConceptRepresentation> conceptRepresentations,
         ICollection<GenerationDiagnostic> diagnostics)
     {
+        var resolvedArtifacts = artifacts.ToDictionary(artifact => Structural.ArtifactKey(artifact.Key), StringComparer.Ordinal);
+        var emittedConcepts = ConceptLowering.Emitted(
+            [.. artifacts.Where(artifact => !artifact.IsConflicted).Select(artifact => artifact.Variants.Single().Definition)],
+            conceptRepresentations);
         var index = new AdmissionIndex(
-            artifacts
-                .Where(artifact => !artifact.IsConflicted)
-                .ToDictionary(artifact => Structural.ArtifactKey(artifact.Key), StringComparer.Ordinal),
+            resolvedArtifacts
+                .Where(artifact => !artifact.Value.IsConflicted)
+                .ToDictionary(artifact => artifact.Key, artifact => artifact.Value, StringComparer.Ordinal),
             placements
                 .Where(placement => !placement.IsConflicted)
                 .ToDictionary(placement => Structural.ArtifactKey(placement.Artifact), StringComparer.Ordinal),
             facts.Steps.ToDictionary(step => Structural.SpecificationStepKey(step.Key), StringComparer.Ordinal),
-            new SpecificationValueAdmission(facts.Values));
+            new SpecificationValueAdmission(facts.Values, diagnostics),
+            new SpecificationEventSourceBinding(resolvedArtifacts, relationships, emittedConcepts),
+            diagnostics);
         var admitted = new List<AdmittedSpecificationScenario>();
 
         foreach (var scenario in facts.Scenarios)
@@ -100,6 +108,12 @@ internal static class SpecificationAdmission
 
         var variant = step.Variants.Single();
         var definition = variant.Definition;
+        if (!ValidEventSource(definition, index.EventSources))
+        {
+            index.Diagnostics.Add(UnsupportedEventSource(definition, variant.Evidence));
+            return null;
+        }
+
         if (!ValidStepShape(definition, index.Artifacts) ||
             definition.Values.Select(Structural.SpecificationValueKey).Distinct(StringComparer.Ordinal).Count() != definition.Values.Count)
         {
@@ -124,6 +138,15 @@ internal static class SpecificationAdmission
             Values = admittedValues
         };
     }
+
+    static bool ValidEventSource(SpecificationStepDefinition step, SpecificationEventSourceBinding binding) =>
+        step.EventSource is not { } source ||
+        (SpecificationEventSourceBinding.IsRepresentable(source) &&
+        (step.Phase, step.Kind) is
+            (SpecificationStepPhase.Given, SpecificationStepKind.Event) or
+            (SpecificationStepPhase.When, SpecificationStepKind.Command) or
+            (SpecificationStepPhase.Then, SpecificationStepKind.Event) &&
+        binding.Binds(step, source));
 
     static bool ValidStepKeys(SpecificationScenarioDefinition definition) =>
         definition.Steps.Count > 0 &&
@@ -165,6 +188,16 @@ internal static class SpecificationAdmission
             .Select(item => item.Source)
             .FirstOrDefault();
 
+    static GenerationDiagnostic UnsupportedEventSource(SpecificationStepDefinition step, IEnumerable<Evidence> evidence) => new()
+    {
+        Code = GenerationDiagnosticCodes.UnsupportedSpecificationEventSource,
+        Severity = GenerationDiagnosticSeverity.Error,
+        Outcome = GenerationDiagnosticOutcome.Unsupported,
+        Message = $"Specification step '{step.Key.Index}' of scenario '{step.Key.Scenario.Scenario.Value}' carries an event source that Screenplay cannot represent exactly; the scenario was not admitted",
+        Source = FirstSource(evidence),
+        Subject = step.Key.Scenario.Scenario
+    };
+
     static GenerationDiagnostic Incomplete(ResolvedSpecificationScenario scenario) => new()
     {
         Code = GenerationDiagnosticCodes.IncompleteSpecificationScenario,
@@ -179,5 +212,7 @@ internal static class SpecificationAdmission
         Dictionary<string, ResolvedArtifact> Artifacts,
         Dictionary<string, ResolvedArtifactPlacement> Placements,
         Dictionary<string, ResolvedSpecificationStep> Steps,
-        SpecificationValueAdmission Values);
+        SpecificationValueAdmission Values,
+        SpecificationEventSourceBinding EventSources,
+        ICollection<GenerationDiagnostic> Diagnostics);
 }

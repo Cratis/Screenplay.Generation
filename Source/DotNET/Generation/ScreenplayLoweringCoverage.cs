@@ -5,7 +5,7 @@ using System.Collections.Immutable;
 
 namespace Cratis.Screenplay.Generation;
 
-internal static class GenerationFactSemanticKey
+internal static partial class GenerationFactSemanticKey
 {
     public static string? For(GenerationFact fact) => fact switch
     {
@@ -50,6 +50,9 @@ internal static class GenerationFactSemanticKey
     public static string ConceptValidationRule(ConceptValidationRuleDefinition definition) =>
         Structural.SemanticKey("concept-validation-rule", Structural.ConceptValidationRule(definition));
 
+    public static string ValidatorApplication(ValidatorApplicationDefinition definition) =>
+        Structural.SemanticKey("validator-application", Structural.ValidatorApplication(definition));
+
     public static string SpecificationScenario(SpecificationScenarioDefinition definition) =>
         Structural.SemanticKey("specification-scenario", Structural.SpecificationScenario(definition));
 
@@ -58,29 +61,6 @@ internal static class GenerationFactSemanticKey
 
     public static string SpecificationValue(SpecificationValueDefinition definition) =>
         Structural.SemanticKey("specification-value", Structural.SpecificationValue(definition));
-
-    static string? GranularKey(GenerationFact fact) => fact switch
-    {
-        ArtifactMemberTypeUseFact typeUse => ArtifactMemberTypeUse(typeUse.Definition),
-        TypeUseBindingFact binding => TypeUseBinding(binding.Definition),
-        ArtifactMemberRoleFact role => ArtifactMemberRole(role.Definition),
-        ArtifactUsageDeclarationFact declaration => Structural.SemanticKey("artifact-usage-declaration", Structural.ArtifactUsageDeclaration(declaration.Definition)),
-        MethodArtifactUsageFact usage => Structural.SemanticKey("method-artifact-usage", Structural.MethodArtifactUsage(usage.Definition)),
-        EntryPointFact entry => Structural.SemanticKey("entry-point", Structural.EntryPoint(entry.Definition)),
-        _ => DomainKey(fact)
-    };
-
-    static string? DomainKey(GenerationFact fact) => fact switch
-    {
-        RelationshipFact relationship => Relationship(relationship.Definition),
-        ConceptRepresentationFact representation => ConceptRepresentation(representation.Definition),
-        ConceptAttributeFact attribute => ConceptAttribute(attribute.Definition),
-        ConceptValidationRuleFact validation => ConceptValidationRule(validation.Definition),
-        SpecificationScenarioFact scenario => SpecificationScenario(scenario.Definition),
-        SpecificationStepFact step => SpecificationStep(step.Definition),
-        SpecificationValueFact value => SpecificationValue(value.Definition),
-        _ => null
-    };
 }
 
 internal sealed record ScreenplayLoweringCoverage
@@ -100,6 +80,8 @@ internal sealed class ScreenplayLoweringCoverageBuilder
     readonly Dictionary<string, List<GenerationDiagnostic>> _diagnostics = [with(StringComparer.Ordinal)];
     readonly HashSet<string> _lowered = [with(StringComparer.Ordinal)];
     readonly HashSet<string> _conflicted = [with(StringComparer.Ordinal)];
+
+    public bool HasOutcome(string key) => _lowered.Contains(key) || _diagnostics.ContainsKey(key);
 
     public void Lowered(string key) => _lowered.Add(key);
 

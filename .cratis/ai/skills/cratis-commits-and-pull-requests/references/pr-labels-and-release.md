@@ -2,88 +2,83 @@
 <!-- Copyright (c) Cratis. All rights reserved. -->
 <!-- Licensed under the MIT license. See LICENSE file in the project root for full license information. -->
 
-# Labels, release intent, grouping and quality gates
+# Select the release label
 
-The contract (exactly one release-intent label, the major go-ahead, `no-release` for non-outward changes, required gates) stays always-on in [pull-requests.md](../../../rules/pull-requests.md). This reference holds the procedure and detail.
+## Contents
 
-## Commits in a PR
+- Default
+- The four labels
+- What takes no-release
+- A major release needs a human
+- Setting and changing the label
+- Confirm publication and recover failures
+- Group related work into one pull request
+- Cratis/AI corpus changes
 
-See [commits.md](./commits.md) for logical grouping, message format and staging discipline.
+## Default
 
-- Imperative mood: "Add author registration", not "Added author registration".
-- Each commit is one logical unit of work. No WIP commits in the final PR.
-- Never mix unrelated changes in a single commit.
+Follow the repository's own label scheme. Check whether it calls Cratis policy, runs `cratis/release-action`, or both. Policy checks the intent; it does not publish. When the repository derives releases from pull requests, the label on a merged change tells the action whether and how to bump the version. The action bumps from the highest stable release; without one, from the highest version tag; without either, or if the lookup fails, from `0.0.0`. The label selects only the bump: `minor` and `patch` stay on that base's major and `major` advances it. No label targets an older major's maintenance line. `no-release` leaves that pull request's bump and notes out of any release, but in batch mode its merge can still trigger a release of other pending changes. Where a product supports an older major, ship the fix through that product's maintenance route; see `cratis-platform-prepare-release-pr` for product-specific release checks.
 
-## Labels
+## The four labels
 
-Confirm the current repository workflow contract before selecting release intent because release-intent labels can trigger publication. A direct request to ship with a named label authorizes applying that label and completing the repository's standard pull-request workflow, including the release it normally triggers. Do not ask for separate authorization at each step. If the user did not request shipping or publication, a proposed semantic label describes impact but does not grant authority.
+Choose by what a consumer observes after upgrading, not by which folder changed. The table gives the default meanings; the Cratis Go SDKs are still v0.x and label a breaking change `minor` (see below).
 
-- Exactly one of `major`/`minor`/`patch`/`no-release`, set in the creating command (`gh pr create --label patch --assignee @me`), in every repository, including samples, docs and tooling repositories (`no-release` when nothing is shipped). To change intent, swap labels in one command: `gh pr edit <n> --remove-label minor --add-label patch`. Never add a second: with more than one of them, release-action releases nothing and reports `reason=error`. Re-running a `pull_request` workflow replays the original label payload, so fix a label mistake by editing the PR or pushing; a `workflow_dispatch` run needs an explicit `version` and the PR description as `release-notes`, and without notes it closes no issues.
-- Dependabot PRs carry only `no-release`. release-action never releases them, and the `major`/`minor`/`patch` Dependabot adds describe the dependency's version, not this product's.
-- Label the PR according to semantic versioning impact:
-  - **major**: breaking changes to public APIs
-  - **minor**: new features, new slices, non-breaking additions
-  - **patch**: bug fixes, refactoring with identical behavior
+| Label | Consumer impact |
+| --- | --- |
+| `major` | Something they compile against, run or rely on breaks: a removed or renamed public type, a changed wire or persisted shape, a changed result |
+| `minor` | A new capability they can adopt; nothing existing changes |
+| `patch` | A fix or internal change with identical contracts |
+| `no-release` | Nothing they compile against, run or observe changes |
 
-### A major release needs a human's explicit go-ahead
+- Set **exactly one**. In single-PR mode, conflicting intent stops the release decision with `reason=error`; a merged PR without intent yields `reason=no-label`. A caller can fail its Publish workflow on these reasons; the decision alone need not fail the run. The enabled policy intent check rejects both on applicable pull requests into `main`.
+- The Cratis Go SDKs are still v0.x: label a breaking change `minor` and a compatible fix `patch`, and state the break explicitly in the description. Their `major` check fails while the repository's `GO_RELEASE_MAJOR_CEILING` variable is `0`, the default, because the bump would publish v1.0.0. Approval alone does not pass it: a maintainer sets the ceiling to `1` for an approved v1 launch. See `cratis-platform-prepare-release-pr` for product-specific release checks.
+- `no-release` is a decision, not an omission. It does not excuse the pull request from any required check: a workflow or spec change can break the pipeline for everyone without ever being released.
+- If a consumer could not tell the difference by upgrading, there is nothing to version. An unnecessary `patch` burns a version and buries the releases that matter. When genuinely unsure, ask.
+- Use only `no-release` for Dependabot pull requests. The policy intent check exempts them and the release action skips them. The `major`, `minor` or `patch` Dependabot adds describes the dependency's version, not this product's.
 
-A `major` label is the one release-intent label a ship request does not, by itself, authorize through to merge. Breaking a public API is the most consequential and hardest-to-reverse thing a release does (every downstream consumer eventually has to act on it), so it gets a checkpoint the other two intents do not.
+## What takes no-release
 
-- Prepare the branch, commits, push, and PR carrying the `major` label exactly as any other ship request would.
-- Before merging, stop and ask a human to confirm the major bump specifically: name the exact breaking change(s), who is affected and how, and the resulting version number. A generic "ready to ship?" is not this checkpoint; say plainly that this release breaks compatibility and needs a yes.
-- A human merges a `major` PR, after answering that question with an explicit yes. An agent never merges it, even after the confirmation. A prior general instruction to "ship" or "land this" does not answer it, even when it named `major` as the intended label.
-- This checkpoint is per release, not per conversation: a human confirming one major release does not pre-authorize the next one.
+A pull request that touches **only** these:
 
-This narrows the general ship-changes authorization in [`ship-changes.prompt.md`](../../../prompts/ship-changes.prompt.md) for exactly this label; every other step of that workflow proceeds under its existing authority.
+- Documentation: anything in the `Documentation` folder, READMEs.
+- CI and repository automation: `.github/workflows/**`, `.github/scripts/**`, `CODEOWNERS`, issue and pull request templates.
+- Specs and tests: `*.Specs/**`, `when_*/**`, `for_*/**`, `Integration/**`, test-only fixtures.
+- Build and tooling configuration that changes no shipped artifact: lint and editor configuration, local scripts.
 
-### A pull request that changes nothing outward-facing carries `no-release`
+The test is outward effect, not location: a change under a source folder that only touches specs ships nothing, and a one-line change to a published package's behavior does.
 
-**If nothing in the PR can change what a consumer compiles against, runs, or observes, propose repository-supported non-release intent, ordinarily `no-release`**, not `patch`. Confirm that the current workflow supports the label, requires exactly one release-intent label, and suppresses publication as intended before applying it with authorization.
+## A major release needs a human
 
-Where the repository requires release intent, `no-release` is a decision, not an omission. Missing required labels are blockers, not a reason to bypass the check.
+`major` is the one label a ship request does not authorize through to merge.
 
-This covers, whenever the PR touches *only* these:
+- Prepare the branch, commits, push and pull request with the `major` label as for any other change.
+- Before the merge, stop and ask a human to confirm this major release: name the exact breaking change, who is affected and how, and the resulting version. A generic "ready to ship?" is not this checkpoint.
+- A human merges it after an explicit yes. An agent never merges a `major` pull request, also not after the confirmation, and an earlier "ship it" that named `major` does not answer the question.
+- The checkpoint is per release, not per conversation. One confirmed major does not authorize the next.
 
-- **Documentation**: anything under `Documentation/**`, READMEs, the `.cratis/ai/` copy installed in a consumer repository.
-- **CI and repository automation**: `.github/workflows/**`, `.github/scripts/**`, `.github/CODEOWNERS`, issue/PR templates.
-- **Tests and specs**: `*.Specs/**`, `when_*/**`, `for_*/**`, `Integration/**`, and test-only fixtures.
-- **Build and tooling configuration** that produces no shipped artifact difference: lint config, editor config, local scripts.
+## Setting and changing the label
 
-**In Cratis/AI the corpus is the product.** Its skills, rules, prompts and hooks reach users through `@cratis/pi`, so a corpus change there is labelled by its effect on those users, like code:
+Set the label in the creating command, and swap it in one command so the pull request never carries two or none (`<pr-body>` is the literal path of the draft in the ignored `.ai-work` folder):
 
-- `patch`: a fix to existing guidance, for example correcting a wrong command or a broken link in a skill.
-- `minor`: new or changed guidance, for example a new skill or a new required step in an existing one.
-- `no-release`: only when users cannot see the change, for example specs, evaluations or CI.
+```bash
+gh pr create --title "<title>" --body-file <pr-body> --label patch --assignee @me
+gh pr edit 123 --remove-label minor --add-label patch
+```
 
-The test is **outward-facing effect, not file location**. A change under `Source/**` that only touches specs is not shippable; a one-line change to a published package's behavior is, however small. If a consumer could not tell the difference by upgrading, there is nothing to version. When genuinely unsure, ask rather than defaulting to `patch`: an unnecessary release is not free. It burns a version number, ships release notes describing nothing, and buries the releases that matter.
+Fix a wrong label in one edit. Whether the edit starts a new policy run depends on the repository's subscribed events. The shared release-notes and release-intent checks read the pull request's current labels, so re-running them after the fix picks up the new label. When they cannot read the pull request, for example because the caller does not grant `pull-requests: read`, they use the triggering event's labels and a re-run does not see the fix. The Go SDKs' separate `major` check differs by repository: Arc.Go and Chronicle.Go use only the triggering event's labels and need a new pull request event, such as the label edit itself; Fundamentals.Go reads the current labels and fails if it cannot. A new event works for all three. Before merging, require every applicable check on the exact pushed head, not only policy.
 
-A non-release pull request must satisfy the relevant required checks like any other. Confirm label acceptance and publication suppression against the current workflow contract; do not assume external CI or API state.
+## Confirm publication and recover failures
 
-## Release-action windows and workflow drift
+Check the decision reason, then verify the release tag points to the intended commit and the expected artifacts are published. If the notes request issue closure, verify the issue separately; closing runs after release creation and can be disabled or fail without failing publication.
 
-Batching is opt-in; success with `batched` or `nothing-pending` is not publication. Read **cratis-release-notes** before configuring windows, handling a pending-major hotfix, or recovering a workflow-drift 403. Major confirmation remains required; a workflow-drift recovery differs from the concurrent-tag retry in the quality gates below.
+- Wrong label on a merged single-PR release that did not publish: a `push`-triggered release can pick up the corrected label on retry because it looks up the pull request. A `pull_request` retry replays the original event. Use `cratis-release-notes` for authorized recovery if this is not a clean retry.
+- A concurrent run claimed the tag for a different commit: first confirm who owns the tag and whether the intended change already shipped. Retry a calculated-version run so it can choose a new version. Do not retry with the same fixed manual version; an authorized manual release needs an unused version.
+- Batches net a revert only when its description references an earlier pull request in the collected range with GitHub's revert text: a `Reverts Owner/Repo#n` line for this repository, or `This reverts commit <full sha>` naming that pull request's merge commit. A plain inverse change is not netted. Batches then exclude `no-release` and Dependabot before evaluating `hotfix`. An eligible hotfix bypasses the window for the whole pending batch. While the batch holds both a hotfix and a `major`, the hotfix's own merge run fails with `error` naming the major pull request, and other automatic runs warn and leave it `batched`. A retry re-evaluates the current batch, so it can end differently, for example `nothing-pending` once the range is released. A manual Publish run with an empty or `0.0.0` version skips the window and this hold, but the other batch checks still apply, such as `no-label`, `nothing-pending` or `already-released`. Hand off major approval and batch or partial publication repair through `cratis-release-notes` rather than treating a label edit as recovery.
 
-## Group small related changes into one pull request
+## Group related work into one pull request
 
-Do not open a pull request per task when the tasks belong to the same body of work. Several small merged PRs become several releases, and a stream of near-empty patch releases makes the release history useless for the people it is written for. Collect related work (a set of CI gates, a group of fixes in one area, the steps of one refactor) onto **one branch, as separate commits**, and open **one** pull request. Commits stay one-logical-unit-each; the pull request is the release boundary, and the release boundary should be a coherent, describable change. Joining an open candidate, folding superseded PRs and the cut are in `cratis-engineering-release-trains`.
+Check for the repository's open train before opening anything. Join it with verified work as separate commits; the orchestrator opens the train if none exists. Follow `cratis-engineering-release-trains` for the split exceptions: a named major awaiting confirmation, an urgent security fix authorized in writing, or an accepted outsider patch or minor issue. Other unrelated or riskier work waits for a later train. Check the workflow effects before absorbing open pull requests; merging one separately can trigger publication.
 
-**Before consolidating open PRs, review each PR's release intent and workflow effects.** Integration may trigger completion/publication behavior on an absorbed PR. Use supported non-release intent where appropriate. A direct request to consolidate the named pull requests authorizes the necessary relabeling and merge; it does not authorize unrelated notifications.
+## Cratis/AI corpus changes
 
-Before a consolidation or a re-land of reverted work merges, prove it dropped nothing with `cratis-engineering-consolidation-guard`.
-
-Split into a separate pull request only for the exceptions in `cratis-engineering-release-trains`: a named major awaiting human confirmation, an urgent security fix authorized in writing, or an accepted outsider issue. Unrelated or riskier work rides a later train instead.
-
-## Quality gates
-
-Documentation-only changes use repository-supported non-release intent, ordinarily `no-release`; confirm the workflow contract rather than assuming a label or API state. Run relevant content, link, frontmatter, and corpus checks instead of unrelated application builds, and satisfy every repository-required check, including release-intent checks where supported. Documentation is never a blanket exemption from red CI.
-
-**`no-release` does not otherwise excuse a PR from these gates.** A CI, tooling, or spec-only pull request ships nothing, but it is exactly the kind of change that can break the build or the pipeline for everyone else: a broken workflow or a deleted spec does its damage without ever being released. Hold it to every gate below.
-
-Before marking code/automation work ready, select the affected-project gates that apply from the following list; run wider checks for cross-cutting changes and repository-required merge/release gates:
-
-- `dotnet build`: zero errors, zero warnings
-- Built C# spec executables: all specs pass; `dotnet test <project> --no-build` only for VSTest (see specs.csharp)
-- `yarn lint`: zero errors
-- `npx tsc -b`: zero TypeScript errors
-- Code follows all project coding standards and conventions
-- **Required CI checks pass.** After an authorized push, inspect checks and failure logs. Diagnose within a bounded attempt, fix in-scope causes, and re-run relevant gates after each fix. Report unrelated/environmental failures and missing authority as blockers rather than retrying indefinitely or silently waiving required checks. Waiting, cancelling and tiered local gates are in `cratis-engineering-ci-gates`. If a release job fails after a concurrent merge (the release for the tag exists for another commit), re-run it: it releases under the next version (release-action fails the job rather than reporting success).
+Installed skills, rules, prompts and hooks are the product there, not internal documentation. Use `patch` to correct existing guidance, `minor` for new guidance or a new required step, and `no-release` for tests, evaluations or CI changes that consumers do not see. A release that changes a hook script or its wiring says in its notes that consumers run `cratis ai update`.

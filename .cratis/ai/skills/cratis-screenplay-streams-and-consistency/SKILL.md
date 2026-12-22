@@ -1,205 +1,157 @@
 ---
 name: cratis-screenplay-streams-and-consistency
-description: Use when deciding Screenplay stream identities, invariant boundaries, races, retry scope or persisted-event evolution. Not for projection syntax or choosing automation and capture behavior.
+description: Use when a Screenplay model must decide which identity a fact belongs to, whether a declared stream is needed, which business rules must hold under concurrent writes, lost replies and redelivery, or how an already-stored event may change (generations, stored-name pins, release baselines). Not for general slice syntax (use cratis-screenplay-declare-slice), reaction triggers (cratis-screenplay-model-automation), audience gating (cratis-screenplay-availability) or hand-written Chronicle concurrency and constraint code.
 license: MIT
 ---
 <!-- cratis-ai-managed: skills/cratis-screenplay-streams-and-consistency/SKILL.md -->
 
-# Streams and consistency
+# Streams, consistency and event evolution
 
-Decide what each stream *is*, which rules hold atomically and where, and how events may change
-later; then express that in `.play` truthfully. The model must say which invariants it protects,
-which it only records, and what a retry, a race or a replay does. Grammar lives in the construct
-skills; this skill owns the decisions. The `.play` model is the source of truth: a rule that
-lives only in code, or only in a description, is a finding, not a solution.
+## Contents
 
-**First append into a scope is not checked by default.** The optimistic strategy compares the scope's tail sequence number; with no matching event yet there is no tail, so two writers opening the same source can both succeed. A concurrency scope alone does not protect "only one writer may open this": enable `ConcurrencyOptions.CheckFirstAppendIntoAScope` or `ExpectingNoMatchingEvent()`, or use a unique event constraint. Treat the default as unchecked until target evidence shows otherwise. Read [references/consistency-and-concurrency.md](references/consistency-and-concurrency.md) ("First append into a scope") for the options and the evidence to require.
+- What this decides
+- How it behaves at run time
+- Default path
+- Other paths
+- Capability catalog
+- Verify
 
-## Product sources
+## What this decides
 
-Read [references/product-sources.md](references/product-sources.md) when checking a rule against the Screenplay, Chronicle, Arc or Stage sources.
+- **Identity.** Every fact belongs to one event-source instance: the history of one business identity. `for <identifier>` selects that instance explicitly. Decisions, `unique event` and protected reads work per instance. An `eventsource` declaration names the identity kind and can declare its identifier type. References say *stream* for an instance's history unless they say *declared stream*.
+- **Classification.** A declared `stream` is a named, optionally keyed partition of one source's facts, stored as stream type and stream id. It adds routing metadata that observers can filter on. It never changes which instance a fact belongs to and is not a consistency boundary in the model.
+- **Protection.** A rule holds only where the store decides it during the append: input-only rules in command validation, uniqueness in named constraints, state-dependent rules in protected reads. Anything else is stated intent.
+- **Evolution.** A stored fact's shape and stored name are a contract with every reader, including replay. Change it by adding a generation, pinning the old stored name or introducing a new event, never by editing it in place.
 
-## When / when not
-- Use: choosing `identifier` and `for`; adding or naming a `constraint`; a rule that depends on
-  earlier state; "can two people do this at once?"; retries and duplicate requests; splitting or
-  merging streams, events or modules; adding, renaming or re-meaning an event; who owns which
-  interface; reviewing collection- or log-shaped streams.
-- Not for: projection and query syntax, reactions and captures, writing the specifications
-  themselves (`cratis-screenplay-scenario-coverage`), Chronicle C# mechanics
-  (`cratis-chronicle-event-modeling`). See Route near misses.
-- Apply model-first per `cratis-screenplay-modeling-lifecycle`; never weaken
-  authorization, `pii` or rules to compile.
+Names here are illustrative. Model authoring uses the Screenplay DSL, not an application SDK. For host code, use the owning Chronicle skill.
 
-## Interview phase
-Read [interview prompts](references/interview-batch.md) when identity, competition,
-retry, ownership, growth or stored-event history is unsettled. Ask only missing
-questions, one at a time; ownership options are in `references/boundaries.md`.
-Unattended work takes the conservative option and marks it `ASSUMED` in model
-`documentation` and `.ai-work/screenplay/<model-slug>/STATE.md`.
+## How it behaves at run time
 
-## Procedure
-1. **Establish identity and membership.** For every `concept XId` used as an `identifier`, write
-   one sentence: "one business identity per stream: one stream per <business thing>; it answers
-   <question>". Run the event-by-event check in `references/stream-patterns.md`: inspect every
-   producer and destination that can write its history (commands, reactions, captures), say why
-   each event belongs, and decide retain, split, view instead, or unresolved, by lifecycle and
-   invariant consequences, not names or length. For Chronicle keep event-source identity,
-   namespace, process-stream routing and concurrency scope apart
-   (`references/chronicle-boundaries.md`). Declared `eventsource`/`stream`/`streamId` and
-   command/specification routes bind and reference-execute as ESM v8.
-   The CLI (toolchain `references/renderable-subset.md`) reaches Stage construct checks through its bundled ceiling; keep the routing
-   contract when target admission requires gap-fill. Forms/boundaries:
-   toolchain `references/sources-and-streams.md`. A `generated identifier` (ESM v7; Stage renders supported UUID/String strategies and v15 freshness; unsupported types/results still refuse -028/-038) is
-   generated fresh on every acceptance: it is not a retry identity, and generated values give no
-   idempotency, retry or deduplication guarantee. When a retry must find the same stream, the caller
-   supplies the identifier before the first attempt.
-2. **Account for every invariant.** One row per rule in the table from
-   `references/consistency-and-concurrency.md`: rule, authoritative inputs, all paths that can
-   affect it, intended atomic decision point, exact construct, status (`enforced` / `recorded` /
-   `eventual by choice`). Placement:
-   - only the command's own inputs: concept `validate`, command `validate`/`require`;
-   - supported uniqueness and exclusion/release rules: a named `constraint` (`unique ... on`,
-     `unique event`, `released by`); list every event that sets the claimed value;
-   - a state-dependent rule not reducible to those: write `reads <View>` + `require <expr>
-     message "..."` as stated intent (PLAY0268/0271 at binding are expected in design mode) and
-     mark it **NOT enforced in the model today** in the slice `description` with the named target,
-     and record requirement, missing guarantee and race consequence in the slice `documentation`. Add a `STATE.md` row
-     with an owner. A general "some rules are unsupported" note is not enough.
-   - Forbidden: a caller-supplied copy of state in `require`, a boolean attestation input
-     (`confirmsX == true`) standing in for a rule, and rules hidden in `handler` or
-     implementation-hint prose. An unguarded materialized read is unsafe for a protected
-     decision; that is not "read models never drive decisions". See
-     `../cratis-chronicle-decision-reads/references/choosing-how-a-rule-holds.md`.
-3. **Play the races and retries.** For each enforced or recorded rule write the concurrent case
-   (two commands at once), the retry case (same request again after a lost reply) and the
-   duplicate case (same intent, new id). State the outcome and which construct produces it.
-   Check the **retry identity**: the identifier is chosen before the first attempt and reused on
-   retry, or the retry creates a second stream.
-4. **Set granularity.** One decision usually records one event; several facts are fine when each
-   is a fact the business recognises. Different meanings get different events, not a flag with
-   nullable siblings. Event properties are required by default (CHR0012, PLAY0350): an optional
-   detail is a separate event, and any deviation is justified in the event's `documentation`. One data
-   subject per event; never personal data, a secret, or a `pii`/`secret` concept as
-   identifier or subject (CHR0034, CHR0052, PLAY0515/0592). Use a surrogate identity
-   and protected payload. A stream identity and an event's data subject may differ:
-   trailing event-property `subject` records that lineage but is report-only
-   (PLAY0270), not runtime propagation or generated C# `[Subject]`. Without a
-   supplied subject, the runtime defaults to the event source; see command-surface
-   `references/compliance.md` for allowed types and the policy/encryption distinction.
-5. **Plan evolution**: read `references/evolution.md` before editing stored contracts
-   for change classification, compatibility scenarios and enum-number safety.
-   After release-baseline admission, revisions need `newGeneration`. Identity-affecting edits belong to the
-   identity owner (`cratis-screenplay-modeling-lifecycle`).
-6. **Test ownership and interfaces** with `references/boundaries.md`: ownership interview,
-   interface and processor inventory, one real interaction walked across each boundary, coupling
-   check. Keep team, module, stream and deployment boundaries distinct; inbound facts via
-   Translate; unresolved decisions stay visible.
-   Read [references/multi-service-models.md](references/multi-service-models.md) when the system spans several services, each with its own event store and model folder.
-7. **Record and gate.** Durable rationale in feature and slice `documentation`; open consistency
-   decisions and capability gaps in `STATE.md`. Then the gate below.
+- **One command, one append.** A command's productions commit together. One constraint violation rejects the whole command and none of its facts commit. Facts from an earlier reaction cascade stay.
+- **Evaluation order.** Authorization → property rules → required reads → derive/provide → `require` → routes → generated values → productions. Routes resolve eagerly, even for skipped conditional productions. A stream id that cannot be formatted rejects the command with no facts; see [stream-id rules](references/stream-id-rules.md).
+- **Constraint scope.** A constraint covers the whole event sequence of a namespace, not the declaring slice. A unique value belongs to the source that holds it. The holder may claim it again. A new value replaces the old one. An all-empty value claims nothing.
+- **Constraint index.** The name keys the index. Renaming starts an empty index; a failed index update after append blocks governed appends until catch-up. Never put claimed values in a violation message.
+- **Protected reads.** A missing instance or refused key rejects before the decision. At commit a constraint rejection wins; otherwise an intervening fact of a handled type for that read key rejects with `Conflict` (`DecisionStateChanged`), even with no productions. See [consistency and concurrency](references/consistency-and-concurrency.md).
+- **Unprotected appends.** Chronicle applies optimistic concurrency to every append, narrowed by the routing metadata. It skips the first append into a scope unless the host turns on first-append checking or the append expects no matching event. A plain view read is never protection.
+- **Views lag.** A query right after a command may miss its facts.
+- **Observer filters** match stored source and stream names only. Stream ids are not filtered and unrouted facts never match. Command productions carry their effective route; reaction productions, captures and public publications are unrouted.
+- **Reaction productions.** With root `reaction batches atomic`, one trigger occurrence's direct `produces` list is all-or-nothing. Without it, facts append one by one and an accepted prefix stays. The mode selects ESM v22. Neither mode admits stream routes on direct productions or stream-closing constraints (they fail closed), deduplicates redelivery or recovers an unknown storage outcome; see `cratis-screenplay-model-automation`.
+- **Generations.** References to an event resolve to its highest generation. Readers of older stored facts need a migration between consecutive generations, which the model cannot express. Stage refuses evolved events (`STAGE-ESM-026`); hand-write the migration in the host (`cratis-chronicle-evolve-event`).
 
-## Rules
-**Compiler contracts** (diagnostics; capability per tool in the toolchain `references/executable-subset.md`)
-- `identifier` on an event property is PLAY0019; the source id is never payload by declaration.
-  Copying it as a payload value is PLAY0469 (information, warning for inline events);
-  for a possibly stored contract, retire it as an evolution draft with `propose-property`
-  `remove` + `newGeneration: true`, not by editing the event in place (model-authoring [property planning](../cratis-screenplay-model-authoring/references/property-links.md#remove-from-an-inline-event)).
-- In the executable model a production's `for` must resolve to the command's scalar identifier:
-  one command writes one stream declaratively; described handlers bind v23 but
-  their payload-only contract does not grant arbitrary destinations.
-- Constraint names are application-wide identities (PLAY0392); properties must be declared
-  directly on the event (PLAY0391); never mix event and property rules under one name (PLAY0135);
-  `ignore casing` is not allowed on `unique event` (PLAY0393).
-- Generations are declared in full, numbered 1..N without gaps, in the same slice (PLAY0446-0448); `id` pins are shared by all generations and unique application-wide (PLAY0472); `storedName` needs ESM v16. See `references/evolution.md` ("Generations, pins and storedName diagnostics").
+## Default path
 
-- Application-root `command reads protected` admits eligible reads and single-level
-  requirement/mapping paths (v25). Absence rejects, matching decide/commit changes
-  conflict. Legacy reads remain PLAY0271/PLAY0268; `concurrency` remains unbound and
-  combining it with protected reads is PLAY0783. Read
-  [protected reads](../cratis-screenplay-command-surface/references/protected-reads.md)
-  for admission and protected-read rendering (Stage 4.138.0; STAGE-ESM-044 otherwise; the v25 pair itself is admitted). `description` text never reaches rendered code: a rule that lives only in prose is
-  unenforced there.
-- `pii` and `secret` bind as ESM v13;
-  enum/identity compliance and protected events with explicit subject marks still
-  refuse PLAY0268 (command-surface `references/compliance.md`). Legacy markers are
-  deprecated (PLAY0565). Never remove protection to pass a tool. PLAY0515 also refuses
-  scalar/composite stream-id types and route mapping sources, including nested paths.
-- Stream-id literals must be nonempty NFC text; composite ids use at least two named scalar parts; PLAY0504 is an error for route/destination type mismatch; a stored stream name exactly `All` (and a stored source name exactly `Default`) is refused with PLAY0802, including via an `id` pin (rename via `propose-rename`; a pin away from `All` is valid). Read [references/stream-id-rules.md](references/stream-id-rules.md) when choosing stream-id types, literals, composite ids or renaming a stream.
+1. **One business identity per event source.** List every writer of the history (commands, reactions, captures); `screenplay lineage` traces them. Give each identifier an identity sentence ("one course offering, from opening to retirement"); every event needs a reason to belong. Membership table and split criteria: [stream patterns](references/stream-patterns.md).
+2. **Place every rule at its decision point.** Fill the invariant table in [consistency and concurrency](references/consistency-and-concurrency.md), then:
+   - input-only rule → command validation or `require` over command properties;
+   - "no two … share" or "at most once per …" → a named `constraint` that covers every writer's event;
+   - rule over current state → root `command reads protected`, `reads <View>` and `require` over the read; the view must have the protected shape (see the catalog);
+   - nothing admitted → keep the rule visible, mark it **NOT enforced** in the slice description, record the race, missing guarantee and intended mechanism in slice `documentation`, and give it an owner in `STATE.md`. Never weaken authorization, `pii` or `secret` to make a tool pass.
+3. **Make destinations explicit and retries safe.** Put `for <identifier>` on each command event production that belongs to the command's source. The caller chooses the identifier before the first attempt and reuses it after a lost reply. Pair it with `unique event` for a once-only fact, or a constraint for a cross-source claim. A generated identifier is fresh per operation, not deduplication.
+4. **Declare a stream only for a named consumer need**: an observer that must see a subset of a source's facts, or a period or partition the business names. Key it with a non-sensitive value.
+5. **Specify each rule**: the accepted case, the collision (`then error "<message>"`), the missing state (`then error "<View> does not exist."`), the retry with the same identifier and the routes (`stream` or `no stream` on `then`). Sequential specifications cannot express a race; write race expectations down for host tests.
+6. **Never edit a stored event in place.** Add a generation for a compatible shape change and a new event for a new meaning. Use a typed rename for a new display name and verify that persisted facts keep their effective stored name. Run `screenplay baseline admit` at release and gate later edits with `screenplay baseline check`.
 
-- Chronicle limits: before 19.59.6 (InMemory: 19.59.3) the SQL and InMemory providers do not settle unique claims (see the Requires line below);
-  index updates run after commit and may fail silently; composite values can
-  collide on the separator. A declared constraint is a declaration, not a runtime test.
-- `[ProtectedDecision]` ships in Arc and Stage's rendered package set. It is not emitted protection: gap-fill must enroll an admitted
-  decision read, or redesign the stream/identity when the shape is refused
-  (`references/consistency-and-concurrency.md`, section 3).
+## Other paths
 
-Requires Screenplay 4.150.0 or later (`screenplay --version`) for the `All` stored-stream refusal, 4.152.0 or later for `storedName` (ESM v16) and 4.153.0 or later for the release baseline.
+- **Stored facts already exist.** Use [event evolution](references/evolution.md) and the [worked evolution example](references/evolution-example.md). The identity owner makes the change through `cratis-screenplay-edit-workspace`. A correction is a new fact.
+- **Ownership or a cross-service contract is changing.** Use [boundaries](references/boundaries.md) and walk one interaction across each boundary. For separately deployed services, use [one model per service](references/multi-service-models.md). An availability gate is not a consistency boundary.
+- **Tenancy, privacy or target guarantees** → [Chronicle boundaries](references/chronicle-boundaries.md). **A view needs its own key** → [read-model keys](references/read-model-keys.md); a key does not enforce uniqueness. **Stream-id literals and reserved names** → [stream-id rules](references/stream-id-rules.md).
+- **A worked model** with a competing claim, a release and an unprotected rule: [streams example](references/streams-example.md).
+- **The store must enforce more than the language declares**: a constraint scoped to a source type or stream, a custom concurrency scope, or a non-uniqueness store rule. Record the gap and hand-write it in the host (`cratis-chronicle-constrain-append`, `cratis-chronicle-protect-decision`).
 
-Requires Arc 22.39.0 or later and Chronicle 19.23.0 or later for `[ProtectedDecision]`.
+## Capability catalog
 
-Requires Chronicle 19.59.6 or later (19.59.3 for the InMemory provider) for the SQL provider to settle unique-constraint claims; before it, two concurrent appends can both claim one value.
+### Event sources and declared streams
 
-**Modeling defaults** (deviate with a recorded reason)
-- One business identity per stream; cross-stream references are payload properties.
-- A read model's key is not a stream identity. Read [references/read-model-keys.md](references/read-model-keys.md)
-  when choosing one id, flat composite key parts (v27) or a composite-typed key.
-- Copy the source id into the payload only when a consumer needs it as a value.
-- Give each invariant an authoritative atomic decision point and inspect every path that could
-  violate it. A constraint violation rejects that command's whole append set; a reaction cascade
-  is not one transaction. Declared semantics are not a passed concurrency test.
-- New models declare `reaction batches atomic`: direct productions per trigger
-  occurrence and each selected refusal branch are separate batches; invoked commands
-  stay independent. Legacy absence retains per-fact appends. The reviewed Stage
-  executes semantic atomic batches and renders bounded event-only batches;
-  multiple same-event production triggers and routed productions still refuse
-  STAGE-ESM-043. The live Host rolls back the whole initiating command on failure,
-  while the specification executor retains earlier successful units. Read
-  [atomic boundaries](../cratis-screenplay-captures-and-reactions/references/atomic-batches-and-source-mappings.md)
-  when defining failure rollback; batching is not redelivery deduplication.
-- Match duplicate protection to scope. A property constraint lets a source re-claim its own
-  value; use `unique event` for a fact that is genuinely once-only in its lifecycle, without
-  blocking legitimate repeated operations just to make retries safe.
-- No calculated events: a value recomputed as source data changes is a read model; a figure
-  the business recorded at a point in time (a quoted price) is a fact. Keep an unanswered
-  choice as an open question in `STATE.md`; write a decided rejection as `then error`
-  (`references/stream-patterns.md`, Core rules that bear on stream design).
-- Prefer short business lifecycles (a new stream per period, case or attempt) over an eternal
-  stream, when the business has natural ends.
-- Compatible change is a new generation; changed meaning is a new event. Corrections are new
-  facts, never an edit of history. Redaction and crypto-erasure are compliance operations.
-- Team and system often align, but not by law: decide modules on ownership, language and change
-  cadence, and record where they differ.
+- `eventsource <Name>` — declares an identity kind application-wide; its stored name (pin or name) must be unique and must not be exactly `Default` (`PLAY0802`). Declare one for each identity whose facts are routed by name.
+- `identifier <Type>` — declares a source's nonoptional scalar identifier type; use it to make routed command, production and specification destination types explicit (`PLAY0504` for a mismatched command or production).
+- `stream <Name>` (repeatable inside a source) — an unkeyed declared stream. Its stored name is unique within the source and must not be exactly `All` (`PLAY0802`); `all`, `ALL` and `Default` are valid.
+- `streamId <Type>` — a scalar stream key: `String`, `Uuid`, their concepts or an integer-backed concept. Bare `Int`, enums, optional values and collections are refused (`PLAY0506`).
+- `streamId` block of two or more `<part> <Type>` lines — a composite key. Declaration order is the stored order. Parts are joined with `|`, and `%` and `|` are escaped.
+- `description` — quoted text or fenced prose for source or stream intent.
+- `id "<OldName>"` — keeps the old stored name of a source or stream during a deliberate rename; omit it on new declarations.
+- `position <x> <y>` — pins a source or note on the canvas using whole-number coordinates; authoring only.
+- `sticky note on eventsources` — places a free-standing authoring note with required `description` and `position`.
+- `colour pink|green|blue` — distinguishes a sticky note visually.
+- `size <width> <height>` — sets a sticky note's dimensions.
+- Sensitive keys — a `pii` or `secret` concept cannot be a command identifier, a `for` destination, a source identifier, a stream id, a composite part or a route source (`PLAY0515`); use a non-sensitive surrogate.
 
-**Review questions** (findings only with a domain consequence): read [references/review-questions.md](references/review-questions.md) for the stream, race, optional-property, boundary and eventual-consistency questions (decision tree and red flags for collection- or log-shaped streams are in `references/stream-patterns.md`).
+### Routing facts
 
-Availability is not a consistency boundary. Events, projections and reactions run whether or not a slice is available (a reaction is never gated), so a gate never needs a replay; `provide` values are read per request and are no part of a command's decision reads. See `cratis-screenplay-availability`.
+- `for <property>` on a production — selects one destination instance; default to the command's `identifier` property explicitly. Only inline `produces event` can infer it from the identifier declaration. A plain omission with no bound destination uses request allocation, not the identifier by itself.
+- `PLAY0470` — state `for` on every event production if any explicitly targets something other than the command identifier, or if omitted `for` occurs on both inline and plain productions.
+- Command `stream <Source>.<Stream>` — classifies all its productions unless overridden; never supplies `for`.
+- `streamId = <value>` — maps a scalar key; use a literal or a direct required, non-generated scalar command property of the declared type for executable models.
+- `streamId` block of `<part> = <value>` — maps every composite part once; declaration order determines encoding. Omit all id mappings for an unkeyed stream.
+- Production `stream <Source>.<Stream>` — replaces source, stream and id for one plain, conditional or inline production. Reactions and refusal branches cannot route (`PLAY0663`); identical overrides warn (`PLAY0664`). Stage refuses an unkeyed override under a keyed command route and an override with the literal stream id `Default` (`STAGE-ESM-036`).
+- Reaction or reducer `from <Source>` or `from <Source>.<Stream>` — observer filter; only `when <Event>` triggers. `PLAY0665` refuses invalid filters; `PLAY0666` warns when no known producer lands inside.
+- `@stream <Type>` — forces the property reading of a line named `stream` when `PLAY0505` reports a route-or-property ambiguity.
+- `stream <Source>.<Stream>` on `given` or `when append` — seeds or appends a routed fact with a typed `for` literal and literal keys if keyed.
+- `stream <Source>.<Stream>` on `then` — asserts a fact's route; `for` is optional.
+- `no stream` on `then` — asserts an unrouted fact; omit both route forms to ignore routing.
+- Event examples — supply a literal route or `no stream`; a step can replace the whole route. Redelivery locators can select by route. See Specification routes in [stream-id rules](references/stream-id-rules.md).
 
-## Gate
-Do not report done until all hold; otherwise report what is open:
-- Every identifier has its identity sentence, the event-membership table and a justified decision.
-- Every rule has an invariant-table row with an exact construct or limitation reference.
-- Every `recorded` rule has its NOT-enforced marker in the slice `description`, and its requirement,
-  missing guarantee, race consequence and intended enforcement owner in the slice `documentation` and `STATE.md`.
-- Every changed event has compatibility scenarios; identity changes were made by the identity owner.
-- Every changed boundary has a named owner (or `ASSUMED`), callers, processors and contracts.
-- Verdicts are stated V1-V5 per `cratis-screenplay-modeling-lifecycle`, each a result or "not run".
+### Rules the store enforces
+
+- `constraint <Name>` — a named store rule; the name is its identity and is unique across the application (`PLAY0392`).
+- `unique <property>[, <property>] on <Event>` — a value claim across sources. Repeat the line for each other event that makes the same claim. Use only properties the event declares directly.
+- `unique event <Event>` — once per source. Several lines under one name make the listed events mutually exclusive until a release.
+- `released by <Event>` (repeatable) — frees the claim when the event occurs on the claiming source.
+- `no overlap <start> for|until … on <Event> [per <property>]`: no two event sources hold overlapping intervals; Chronicle lacks it, so the runner must serialize appends or the host refuses the model (declare-slice events and constraints).
+- `ignore casing` — case-insensitive value comparison; for property rules only (`PLAY0393`).
+- `message "<text>"` — exact violation message, returned as written.
+- `description` — intent only; it is not a response.
+- `file <Path>` — names a hand-written Chronicle constraint. The executable model refuses it (`PLAY0268`); keep it only for existing code and prefer `unique`.
+
+### Decisions over current state
+
+- Root `command reads protected` — declared once in the root document; imported commands inherit it (`PLAY0780`). Without it, command reads and read paths stay unprotected and non-executable (`PLAY0271`, `PLAY0268`); `PLAY0786` offers a reviewed repair that adds it when every read qualifies.
+- `reads <View>` — a protected decision read keyed by the command identifier; with neither an identifier nor `by` it is refused (`PLAY0782`). A per-request `provide` value is not a protected decision read, even when sourced from a query.
+- `by <property>` — looks the view up by another required, non-generated scalar input (`String` or `Uuid`, or a non-enumeration concept over one) that matches the view key's type.
+- `as <alias>` — names a read; required on every instance when the command reads the same view twice (`PLAY0410`). Aliases are unique (`PLAY0411`) and differ from command property names (`PLAY0412`).
+- `<View>.<property>` or `<alias>.<property>` in `require` and production mappings — single-level paths only; `PLAY0784` names an unknown path and `PLAY0785` a view name that is read twice. Not allowed in `produces when`, responses, `for`, routes or derive/provide.
+- Protected view shape — a finite, non-empty set of handled events, removal handling, keyed by event-source identity. ESM v75 also admits a read of one stream (`stream <Source>.<Stream>` with `streamId`), a per-stream passive model and a view built by one unfiltered reducer: [stream and reducer reads](references/stream-and-reducer-reads.md). Joins, children, `every`/`all`, payload, composite, generated, optional or collection keys, singleton views and named sources or streams outside an admitted stream read are refused with `PLAY0781` and a reason. No optional, advisory, query-backed or unguarded read exists.
+- `reads <View>` with a child `by` block of named parts — composite lookup; authoring only and refused as protected (`by-parts`).
+- `passive` on a read model — a view only commands read, replayed on demand rather than materialized. A query or screen returning it is refused (`PLAY0859`).
+- Command `concurrency` block (`eventSource`, `sourceType <Name>`, `streamType <Name>`, `streamId <Name>`, `events <Event>[, <Event>]`) — documents an intended Chronicle concurrency scope. It compiles, but the executable model refuses it (`PLAY0271`), and it cannot be combined with protected reads (`PLAY0783`). Use it only to describe host code.
+- Root `reaction batches atomic` — makes each trigger occurrence's direct productions all-or-nothing. `screenplay init` adds it to new models (`PLAY0693` for a duplicate or conflicting declaration).
+- Generated identifiers: `cratis-screenplay-model-interaction`. `when redelivered <Event> to <Reaction>`: `cratis-screenplay-model-automation`.
+
+### Changing stored events
+
+- `event <Name> generation <N>` — one complete shape per generation, numbered from 1 without gaps, all in the same slice. Removing a property that a mapping, assertion, projection or constraint uses fails binding (`PLAY0273`).
+- Event `id "<OldName>"` — the stored type name. Every generation has the same effective name, and stored names are unique per application (`PLAY0472`). A pin equal to the name is a no-op (`PLAY0471`).
+- `screenplay rename <address> <new-name> [<folder>]` — applies a typed rename; `--kind <Kind>` disambiguates. Prefer the reviewed MCP path for stored events.
+- MCP `propose-rename` — previews typed reference and identity repair for events, sources, streams and composite parts. Admitted events retain their stored name; known unadmitted revisions get no new pin; without a baseline the rename pins by default unless confirmed never persisted. Check the stored name before `apply`.
+- MCP `propose-property` with `newGeneration` or `eventNeverPersisted` — changes an event field. Admitted revisions accept only `newGeneration`.
+- `screenplay baseline admit <folder> --release <label>` — freezes stored shapes; use `--from-esm <file>` for an earlier shipped model. Commit the sidecar.
+- `screenplay baseline check <folder>` — gate for changed or missing revisions.
+- `screenplay diff <before> <after>` — review contract changes for stored readers.
+
+### Workspace tools and repairs
+
+- MCP `read-workspace` views `event-sources` and `event-streams` — page source and stream inventories using `expectedRevision` and, on continuation, `expectedCatalogRevision`.
+- `event-source-details` and `event-stream-details` — inspect a unique declaration by `authoringKey`.
+- `command-routes` — inspect authored routes and overrides, not inferred routing.
+- `event-source-diagnostics` — inspect physical and assembly errors before trusting an inventory.
+- MCP `propose-repair` `PLAY0664` — preview removal of an identical override.
+- `PLAY0470` mixed defaults — submit reviewed destination intent for every occurrence; never infer intent from the diagnostic. See [destination repairs](references/destination-repairs.md) for this and `PLAY0478`.
+- `screenplay lineage <address> [<model>]` — traces writers/readers; `--direction upstream|downstream|both` selects traversal and `--format json` serves tools.
+- `screenplay export <model>` — emits the executable semantic model when binding succeeds.
+- `--output <file>` — writes the export to a file rather than standard output.
+- `--format openapi|ui|capability-manifest` — exports an HTTP contract, UI contract or agent capability manifest instead of the executable model.
+- `--scope <Module>[.<Feature>[.<Slice>]]` — selects a subset; unavailable for capability manifests.
+- `--screens` — includes admitted screens in the executable model only.
 
 ## Verify
-- Run the compile check on the model (V1, warnings as errors) and state the tool and version;
-  say what was not run. Parsing and binding do not execute specifications, and sequential
-  specifications do not prove race safety.
-- Value uniqueness: a competing-claim spec (another source, `when <Command>`, earlier fact as
-  `given`); once-only facts: the same source repeating; release and reclaim when declared. Pin the
-  fixed message with `then error`. Report target-side concurrency evidence separately.
-- Retry answers cover a lost acknowledgement, reuse of the operation identity, conflicting
-  payloads and duplicate intent under a new identity, where applicable.
-- Read `references/streams-example.md` when designing stream membership, constraints or a recorded state-dependent rule; read `references/evolution-example.md` when planning a generation, identity-preserving rename or change of event meaning. Examples that compile (`references/streams-example.md`, `references/evolution-example.md`):
-  `bash` the repository's compile check over this skill folder.
 
-## Route near misses
-Read [references/neighbouring-skills.md](references/neighbouring-skills.md) when the work is grammar, Chronicle C# compliance, reactions, slice design, review or rendering rather than stream and consistency decisions.
+- Each identifier has a membership decision; each invariant names every writer and its enforcement or gap; changed contracts name an owner or `ASSUMED`.
+- `screenplay <model-folder> --warnaserror` checks parsing and authoring binding. Compiling alone does not prove executable binding.
+- `screenplay specs <model>` runs reference specifications; `--filter <specification-address>` selects one and `--format json` returns a structured report. Exit 0 passed, 1 failed, 2 invocation/read error, 3 unsupported or unbound. Report refusals; do not weaken rules.
+- After the first release, `screenplay baseline check <model-folder>` passes.
+- Report parsing, binding, reference specifications, target admission and running tests separately. Races, rollback across reactions and replay compatibility need tests against the target store; specifications and rendering do not prove them.
+- Reconcile every rule found only in code or only in a description with the invariant table; mark a description-only promise as stated intent with an owner.
 
-## Lineage
-Adapted in part from TrogonStack/agentskills (MIT); attribution and provenance entries are in
-`references/provenance.md`; the notice is in `LICENSE`.
-Read `references/provenance.md` when checking attribution, licenses or the origin of an adapted modeling practice.
+For target admission use `cratis-stage-render-slice`; for a model acceptance review use `cratis-screenplay-accept-model`.
+
+Read [provenance](references/provenance.md) when checking attribution.

@@ -61,7 +61,8 @@ internal static class SpecificationValueSyntaxLowerer
     {
         SpecificationValueKind.Null => null,
         SpecificationValueKind.Text => value.Scalar,
-        SpecificationValueKind.Number => decimal.Parse(value.Scalar!, NumberStyles.Number, CultureInfo.InvariantCulture),
+        SpecificationValueKind.Number when SpecificationNumber.TryParse(value.Scalar, out var number) => number,
+        SpecificationValueKind.Number => throw new InvalidOperationException("An admitted specification number must round-trip through Screenplay"),
         SpecificationValueKind.Boolean => bool.Parse(value.Scalar!),
         _ => null
     };

@@ -7,47 +7,52 @@ namespace Cratis.Screenplay.Generation;
 
 static class GranularFactFreezer
 {
-    public static ArtifactDeclarationFact Freeze(
-        ArtifactDeclarationFact fact,
-        FactId id,
-        SubjectId subject,
-        Evidence evidence,
-        string path,
-        AdapterContributionAdmissionContext context) => new()
+    public static GenerationFact? Freeze(
+        GenerationFact fact,
+        FactEnvelope envelope,
+        AdapterContributionAdmissionContext context)
+    {
+        var definitionPath = $"{envelope.Path}.Definition";
+        return fact switch
         {
-            Id = id,
-            Subject = subject,
-            Evidence = evidence,
-            Definition = FreezeArtifactDeclaration(fact.Definition, $"{path}.Definition", context)
+            ArtifactDeclarationFact declaration => new ArtifactDeclarationFact
+            {
+                Id = envelope.Id,
+                Subject = envelope.Subject,
+                Evidence = envelope.Evidence,
+                Definition = FreezeArtifactDeclaration(declaration.Definition, definitionPath, context)
+            },
+            ArtifactMemberDeclarationFact member => new ArtifactMemberDeclarationFact
+            {
+                Id = envelope.Id,
+                Subject = envelope.Subject,
+                Evidence = envelope.Evidence,
+                Definition = FreezeMemberDeclaration(member.Definition, definitionPath, context)
+            },
+            ArtifactMemberTypeUseFact typeUse => new ArtifactMemberTypeUseFact
+            {
+                Id = envelope.Id,
+                Subject = envelope.Subject,
+                Evidence = envelope.Evidence,
+                Definition = FreezeMemberTypeUse(typeUse.Definition, definitionPath, context)
+            },
+            TypeUseBindingFact binding => new TypeUseBindingFact
+            {
+                Id = envelope.Id,
+                Subject = envelope.Subject,
+                Evidence = envelope.Evidence,
+                Definition = FreezeBinding(binding.Definition, definitionPath, context)
+            },
+            ArtifactMemberRoleFact role => new ArtifactMemberRoleFact
+            {
+                Id = envelope.Id,
+                Subject = envelope.Subject,
+                Evidence = envelope.Evidence,
+                Definition = FreezeMemberRole(role.Definition, definitionPath, context)
+            },
+            _ => null
         };
-
-    public static ArtifactMemberDeclarationFact Freeze(
-        ArtifactMemberDeclarationFact fact,
-        FactId id,
-        SubjectId subject,
-        Evidence evidence,
-        string path,
-        AdapterContributionAdmissionContext context) => new()
-        {
-            Id = id,
-            Subject = subject,
-            Evidence = evidence,
-            Definition = FreezeMemberDeclaration(fact.Definition, $"{path}.Definition", context)
-        };
-
-    public static ArtifactMemberTypeUseFact Freeze(
-        ArtifactMemberTypeUseFact fact,
-        FactId id,
-        SubjectId subject,
-        Evidence evidence,
-        string path,
-        AdapterContributionAdmissionContext context) => new()
-        {
-            Id = id,
-            Subject = subject,
-            Evidence = evidence,
-            Definition = FreezeMemberTypeUse(fact.Definition, $"{path}.Definition", context)
-        };
+    }
 
     public static TypeUseTargetOmittedFact Freeze(
         TypeUseTargetOmittedFact fact,
@@ -74,34 +79,6 @@ static class GranularFactFreezer
             }
         };
     }
-
-    public static TypeUseBindingFact Freeze(
-        TypeUseBindingFact fact,
-        FactId id,
-        SubjectId subject,
-        Evidence evidence,
-        string path,
-        AdapterContributionAdmissionContext context) => new()
-        {
-            Id = id,
-            Subject = subject,
-            Evidence = evidence,
-            Definition = FreezeBinding(fact.Definition, $"{path}.Definition", context)
-        };
-
-    public static ArtifactMemberRoleFact Freeze(
-        ArtifactMemberRoleFact fact,
-        FactId id,
-        SubjectId subject,
-        Evidence evidence,
-        string path,
-        AdapterContributionAdmissionContext context) => new()
-        {
-            Id = id,
-            Subject = subject,
-            Evidence = evidence,
-            Definition = FreezeMemberRole(fact.Definition, $"{path}.Definition", context)
-        };
 
     internal static ArtifactKey FreezeArtifactKey(
         ArtifactKey? key,
@@ -191,91 +168,59 @@ static class GranularFactFreezer
     static ArtifactMemberDeclarationDefinition FreezeMemberDeclaration(
         ArtifactMemberDeclarationDefinition? definition,
         string path,
-        AdapterContributionAdmissionContext context)
-    {
-        if (definition is null)
+        AdapterContributionAdmissionContext context) =>
+        FreezeDefinition(definition, path, context, d => d.Member, (frozen, member) => new()
         {
-            context.Missing(path);
-            return new ArtifactMemberDeclarationDefinition
-            {
-                Member = FreezeMemberKey(null, $"{path}.Member", context),
-                DeclarationOrder = -1
-            };
-        }
-
-        return new ArtifactMemberDeclarationDefinition
-        {
-            Member = FreezeMemberKey(definition.Member, $"{path}.Member", context),
-            DeclarationOrder = definition.DeclarationOrder
-        };
-    }
+            Member = member,
+            DeclarationOrder = frozen?.DeclarationOrder ?? -1
+        });
 
     static ArtifactMemberTypeUseDefinition FreezeMemberTypeUse(
         ArtifactMemberTypeUseDefinition? definition,
         string path,
-        AdapterContributionAdmissionContext context)
-    {
-        if (definition is null)
+        AdapterContributionAdmissionContext context) =>
+        FreezeDefinition(definition, path, context, d => d.Member, (frozen, member) => new()
         {
-            context.Missing(path);
-            return new ArtifactMemberTypeUseDefinition
-            {
-                Member = FreezeMemberKey(null, $"{path}.Member", context),
-                Type = FreezeTypeUse(null, $"{path}.Type", context)
-            };
-        }
-
-        return new ArtifactMemberTypeUseDefinition
-        {
-            Member = FreezeMemberKey(definition.Member, $"{path}.Member", context),
-            Type = FreezeTypeUse(definition.Type, $"{path}.Type", context),
-            UseLegacyJaggedArrayReference = definition.UseLegacyJaggedArrayReference,
-            CollectionOrigins = definition.CollectionOrigins is { } origins ? [.. origins] : null
-        };
-    }
+            Member = member,
+            Type = FreezeTypeUse(frozen?.Type, $"{path}.Type", context),
+            UseLegacyJaggedArrayReference = frozen?.UseLegacyJaggedArrayReference ?? false,
+            CollectionOrigins = frozen?.CollectionOrigins is { } origins ? [.. origins] : null
+        });
 
     static TypeUseBindingDefinition FreezeBinding(
         TypeUseBindingDefinition? definition,
         string path,
-        AdapterContributionAdmissionContext context)
-    {
-        if (definition is null)
+        AdapterContributionAdmissionContext context) =>
+        FreezeDefinition(definition, path, context, d => d.Member, (frozen, member) => new()
         {
-            context.Missing(path);
-            return new TypeUseBindingDefinition
-            {
-                Member = FreezeMemberKey(null, $"{path}.Member", context),
-                Target = FreezeArtifactKey(null, $"{path}.Target", context)
-            };
-        }
-
-        return new TypeUseBindingDefinition
-        {
-            Member = FreezeMemberKey(definition.Member, $"{path}.Member", context),
-            Target = FreezeArtifactKey(definition.Target, $"{path}.Target", context)
-        };
-    }
+            Member = member,
+            Target = FreezeArtifactKey(frozen?.Target, $"{path}.Target", context)
+        });
 
     static ArtifactMemberRoleDefinition FreezeMemberRole(
         ArtifactMemberRoleDefinition? definition,
         string path,
-        AdapterContributionAdmissionContext context)
+        AdapterContributionAdmissionContext context) =>
+        FreezeDefinition(definition, path, context, d => d.Member, (frozen, member) => new()
+        {
+            Member = member,
+            Role = frozen?.Role ?? ArtifactMemberRoleKind.Unknown
+        });
+
+    static TDefinition FreezeDefinition<TDefinition>(
+        TDefinition? definition,
+        string path,
+        AdapterContributionAdmissionContext context,
+        Func<TDefinition, ArtifactMemberKey?> memberOf,
+        Func<TDefinition?, ArtifactMemberKey, TDefinition> freeze)
+        where TDefinition : class
     {
         if (definition is null)
         {
             context.Missing(path);
-            return new ArtifactMemberRoleDefinition
-            {
-                Member = FreezeMemberKey(null, $"{path}.Member", context),
-                Role = ArtifactMemberRoleKind.Unknown
-            };
         }
 
-        return new ArtifactMemberRoleDefinition
-        {
-            Member = FreezeMemberKey(definition.Member, $"{path}.Member", context),
-            Role = definition.Role
-        };
+        return freeze(definition, FreezeMemberKey(definition is null ? null : memberOf(definition), $"{path}.Member", context));
     }
 
     static ArtifactMemberKey FreezeMemberKey(

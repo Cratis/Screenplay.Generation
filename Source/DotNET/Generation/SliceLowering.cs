@@ -16,11 +16,8 @@ internal static class SliceLowering
         var root = new FeatureNode(string.Empty);
         foreach (var artifact in artifacts)
         {
-            var features = artifact.Placement.Features.Count == 0
-                ? ["General"]
-                : artifact.Placement.Features;
             var feature = root;
-            foreach (var namePart in features)
+            foreach (var namePart in FeaturesOf(artifact))
             {
                 feature = feature.Feature(namePart);
             }
@@ -30,6 +27,24 @@ internal static class SliceLowering
 
         return new(name, [], [.. root.Children.Values.Select(_ => _.Build(context))], Generated);
     }
+
+    public static IEnumerable<ArtifactDefinition> TypeReferenceOwners(IReadOnlyList<PlacedArtifact> artifacts, LoweringContext context) =>
+        artifacts.GroupBy(_ => (_.Placement.Module, Feature: Structural.SemanticKey("features", [.. FeaturesOf(_)]), _.Placement.Slice))
+            .Where(group => KindProblem(group.Key.Slice, SliceKinds(group)) is null)
+            .SelectMany(group => group)
+            .Select(_ => _.Definition)
+            .Where(_ => _.Key.Kind switch
+            {
+                ArtifactKind.Command or ArtifactKind.Event or ArtifactKind.ReadModel => true,
+                ArtifactKind.Query => ArtifactLowering.QueryReturnType(context.RelationshipsFrom(_.Key, RelationshipKind.Returns), context) is not null,
+                _ => false
+            });
+
+    static IReadOnlyList<string> FeaturesOf(PlacedArtifact artifact) =>
+        artifact.Placement.Features.Count == 0 ? ["General"] : artifact.Placement.Features;
+
+    static GenerationSliceKind[] SliceKinds(IEnumerable<PlacedArtifact> artifacts) =>
+        [.. artifacts.Select(_ => _.Placement.SliceKind).Distinct().Order()];
 
     static SliceSyntax BuildSlice(
         string name,
@@ -87,11 +102,7 @@ internal static class SliceLowering
 
     static SliceSyntax? BuildSliceGroup(string name, IReadOnlyList<PlacedArtifact> artifacts, LoweringContext context)
     {
-        var kinds = artifacts
-            .Select(_ => _.Placement.SliceKind)
-            .Distinct()
-            .Order()
-            .ToArray();
+        var kinds = SliceKinds(artifacts);
         if (KindProblem(name, kinds) is not { } problem)
         {
             return BuildSlice(name, kinds[0], artifacts, context);

@@ -28,8 +28,9 @@ public static class GenerationFactDerivation
     internal static GenerationDerivationSnapshot Derive(EffectiveGenerationInputs effective, IArtifactSourcePlacementResolver? sourceResolver = null)
     {
         var canonicalInput = AdapterRunCanonicalizer.FactRecords(effective.BindingFacts.Select(fact => new GenerationFactRecord { Fact = fact }));
+        var refusedApplications = canonicalInput.Select(record => record.Fact).OfType<ValidatorApplicationFact>().ToArray();
         var discriminatorValidation = GenerationFactDiscriminatorValidator.Validate(
-            canonicalInput.Select(record => record.Fact));
+            canonicalInput.Select(record => record.Fact).Where(fact => fact is not ValidatorApplicationFact));
         var validationDiagnostics = discriminatorValidation.Diagnostics.Concat(effective.Diagnostics).ToList();
         var validFacts = GranularArtifactResolver.ValidFactsForDerivation(
             discriminatorValidation.Facts,
@@ -45,6 +46,7 @@ public static class GenerationFactDerivation
         var typeUseBindings = TypeUseBindingDerivation.Derive(baseFacts);
         var artifactUsages = ArtifactUsageDerivation.Derive(baseFacts);
         var inputMembers = EntryPointInputMemberDerivation.Derive(baseFacts);
+        var validators = ValidatorApplicationDerivation.Derive([.. baseFacts.Select(record => record.Fact)], refusedApplications);
         var sourcePlacements = SourcePlacementCandidateDerivation.Derive(baseFacts, sourceResolver);
         ImmutableArray<GenerationDerivationRuleRecord> sourceRules = sourcePlacements.Inputs.IsEmpty ? [] :
         [
@@ -57,6 +59,7 @@ public static class GenerationFactDerivation
             .Concat(typeUseBindings.Diagnostics)
             .Concat(artifactUsages.Diagnostics)
             .Concat(inputMembers.Diagnostics)
+            .Concat(validators.Diagnostics)
             .Concat(sourcePlacements.Diagnostics)
             .Concat(diagnosticProjections.SelectMany(rule => rule.Diagnostics))
             .Concat(occurrenceOmissions.SelectMany(rule => rule.Diagnostics))
@@ -75,12 +78,13 @@ public static class GenerationFactDerivation
                 },
                 .. UsageRules(baseFacts, artifactUsages),
                 .. inputMemberRules,
+                .. ValidatorRules(validators),
                 .. sourceRules,
                 .. diagnosticProjections,
                 .. occurrenceOmissions,
                 .. EffectiveRules(effective)
             ],
-            Facts = MethodEligibilityLineage.Apply([.. typeUseBindings.Facts, .. artifactUsages.Facts, .. inputMembers.Facts, .. sourcePlacements.Facts, .. EffectiveFacts(effective)], effective),
+            Facts = MethodEligibilityLineage.Apply([.. typeUseBindings.Facts, .. artifactUsages.Facts, .. inputMembers.Facts, .. validators.Facts, .. sourcePlacements.Facts, .. EffectiveFacts(effective)], effective),
             Diagnostics = diagnostics
         };
 
@@ -106,6 +110,11 @@ public static class GenerationFactDerivation
 
     static ImmutableArray<GenerationFactRecord> EffectiveFacts(EffectiveGenerationInputs effective) =>
         [.. effective.NameYieldFallbacks, .. effective.RoleSelection.Roles];
+
+    static ImmutableArray<GenerationDerivationRuleRecord> ValidatorRules(ValidatorApplicationDerivationResult validators) => validators.Inputs.IsEmpty ? [] :
+    [
+        new() { Rule = ValidatorApplicationDerivation.Rule, Inputs = validators.Inputs, Outputs = [.. validators.Facts.Select(record => record.Fact.Id)], Diagnostics = validators.Diagnostics }
+    ];
 
     static ImmutableArray<GenerationDerivationRuleRecord> InputMemberRules(EntryPointInputMemberDerivationResult inputMembers) => inputMembers.Inputs.IsEmpty ? [] :
     [

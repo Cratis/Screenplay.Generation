@@ -1,110 +1,229 @@
 ---
 name: cratis-orleans-jobs
-description: Use when authoring or recovering Cratis.Choreography jobs, configuring their storage or changing job-step lifecycle transitions. Not for operating live Chronicle jobs or validating application commands.
+description: Use when designing, hosting, recovering or testing Cratis Choreography jobs, worker grains or grain state machines. Not for branching or waiting workflows or live Chronicle operations.
 license: MIT
 ---
 <!-- cratis-ai-managed: skills/cratis-orleans-jobs/SKILL.md -->
 
+# Recoverable Choreography jobs
+
+## Contents
+
+- What a job is
+- Choose the building block
+- How a job runs
+- Default path
+- Rules that keep jobs correct
+- Capability catalog
+- Verify
+
 <!-- Copyright (c) Cratis. All rights reserved. -->
 <!-- Licensed under the MIT license. See LICENSE file in the project root for full license information. -->
 
-# Recoverable Choreography jobs
+Read `references/<language>.md` for the project's SDK (`.csproj` → csharp, Node server `package.json` → typescript, `*.kt` → kotlin, `*.java` → java, `go.mod` → go, `mix.exs` → elixir); only the project's languages are installed.
 
-For services and kernel contributors using Orleans. This is library-consumer guidance, not the application vertical-slice architecture. For live Chronicle operations use **cratis-chronicle-cli-operations** instead. Co-hosting conventions are in [orleans.md](../../rules/orleans.md).
+Choreography is C#-only: TypeScript, Kotlin, Java, Go, Elixir and Python applications call the service that owns the job through its API.
 
-Use `Cratis.Choreography` 2.0.0 or newer. When upgrading from `Cratis.Orleans`, replace the package/namespace prefix and `AddCratisOrleans` registration prefix with `Cratis.Choreography` and `AddCratisChoreography`, including `CratisChoreographyOptions`. The 1.x prerequisites below and in the references describe the pre-rename compatibility baseline; Choreography 2.0.0 includes them.
+## What a job is
 
-## Verified product sources
+A job grain plans and dispatches work from one serializable request. Each step grain works off its grain turn and reports an outcome per attempt. Durable jobs storage saves the request, plan, progress and step state for recovery.
 
-Packages are pinned to 2.0.0, the `Cratis.Choreography` rename baseline. Names are verified against `Cratis/Orleans` origin/main: `Source/Choreography/Hosting/CratisChoreographySiloBuilderExtensions.cs`, `CratisChoreographyOptions.cs`, and the jobs-storage extensions in `Source/Choreography.Storage.MongoDB/Setup/`, `Source/Choreography.Storage.Sql/Setup/` and `Source/Choreography.Storage/InMemory/`.
+A job id and job key (scope and namespace) address a job. The key selects storage and, if configured, tenant context. Chronicle uses its store and namespace.
 
-## 1. Choose a job, not a detached task
+Work is **at least once**. Resume can repeat work since the last durable checkpoint. Protect external effects with receiver-side idempotency; checkpoints do not commit external writes atomically.
 
-A job plans recoverable work; each step is a grain and does the work. Use it for work that must outlive a request. It is **at-least-once**, not exactly-once: a step interrupted before a durable checkpoint can perform the same work again. Protect external effects with receiver-owned idempotency/deduplication; a checkpoint does not atomically commit an external write.
+## Choose the building block
 
-- Job: derive `Job<TRequest, TJobState>`; the request is a class implementing `IJobRequest`, the state derives `JobState`. Implement `PrepareSteps(TRequest)` returning `Task<IImmutableList<JobStepDetails>>`.
-- Step: derive `JobStep<TRequest, TResult, TState>`; state derives `JobStepState`. Its constructor receives `[PersistentState(nameof(JobStepState), WellKnownGrainStorageProviders.JobSteps)] IPersistentState<TState>`, `IJobStepThrottle`, and `ILogger<JobStep<TRequest, TResult, TState>>`.
-- Implement `PrepareStep(TRequest)` → `Task<Result<PrepareJobStepError>>`; `InitializeState(TRequest)` → `ValueTask`, called after preparation succeeds; and `PerformStep(TState, CancellationToken)` → `Task<Catch<JobStepResult>>`. `TResult` is the step's result type; the work method returns the framework's `JobStepResult` envelope, not `TResult` directly.
-- Give the concrete job and step unique `[GrainType("product-specific-name")]` names. Use serializable request/state/result types. Do not reuse a class-derived grain name across assemblies.
+| The problem is | Use |
+| --- | --- |
+| A body of work that must not be lost, split into pieces that can run in parallel or in ordered stages | Job |
+| One in-memory piece of background work that must not block a grain's turn and may be lost with the grain | Worker |
+| One grain whose behaviour depends on which state it is in | State machine |
+| A grain whose state follows Chronicle events | Event-sourced state machine |
+| An internal process that branches, waits durably, or needs explicit per-item branches and a join | Choreography workflow - use the `cratis-choreography-run-workflow` skill |
+| Request-scoped logic or a simple entity | A plain Orleans grain |
 
-`PerformStep` runs **outside the activation context** with a deep-copied state snapshot. Mutating that snapshot does not persist it; do not access/write grain `State` directly from background work. A specification host such as Orleans.TestKit must register `DeepCopier<TState>`.
+Fan-out alone does not call for a workflow: use a job when every item is a planned step that must finish. Nor does a Chronicle event: a reactor handles a straightforward reaction. Give an internal workflow a durable journal, such as Chronicle. Do not model a wait as a blocked step.
 
-Requires 1.19.0 for `TryInvokeOnActivation` to coordinate state/checkpoints on the current activation, including during deactivation. Call it only from the run's background work. Keep callbacks local: capture copied inputs, call remote systems outside the callback, then commit in a second callback. Never call another grain, nest and await another callback, or start unawaited work inside it. Inspect `ActivationCallbackRejected` (`NoRun`, `StaleRun`, `Closed`, `Cancelled`); exceptions propagate. The optional `queueCancellationToken` cancels waiting callbacks only; started callbacks finish. Stop/deactivation waits for started callbacks and work to settle; `JobsOptions.StepStopTimeout` defaults to 10 seconds and `JobStepError.StopTimedOut` is not proof of quiescence. Requires 1.16.2 for framework-owned stop reporting: do not report cancellation again from a `PerformWork` override.
+These blocks are for Cratis engineering services already on Orleans. Applications model a multi-step process, waits and deadlines included, as facts, reactors and a work-list read model.
 
-## 2. Plan dependencies as stages
+## How a job runs
 
-Default steps all use `JobStepStage.First`. Prefer independent fan-out. Use stages only when correctness requires earlier work to finish.
+1. **Start.** Ask admission if registered; refusal writes nothing. Persist the request and `PreparingJob` before planning. The complete plan must round-trip the host's JSON options and be durably attached to the job before step preparation. If interrupted before the plan is attached, recovery refuses `MissingStepPlan`; it does not rerun the planner.
+2. **Prepare.** Validate and initialize steps in **all** stages before any stage executes. Do not depend on earlier-stage output during preparation; read it during work. Recovery skips only steps durably marked prepared, so initialization must be safe to repeat. Copy the inputs into step state; the work does not receive the request.
+3. **Dispatch.** Steps start a bounded number at a time per job; a per-silo throttle bounds how many step bodies run at once. Start returns once the first stage runs (or, with background start, once the job is durable).
+4. **Perform.** The step's work runs off the activation on a deep copy of its state. Changing that copy persists nothing; durable changes go through an activation callback and a (debounced) checkpoint.
+5. **Report.** A step persists its outcome, then delivers it to the job with retries; the job counts each step and attempt once. When enabled, a watchdog reconciles stored outcomes even if their delivery retries are exhausted.
+6. **Finish.** A failed step (a failed result or an exception) is counted while the others finish; the job ends `CompletedSuccessfully` or `CompletedWithFailures`. A successful job removes itself unless kept; a job with failures is kept until retention cleanup.
 
-Planning excerpt inside an existing `Job<RecoveryRequest, RecoveryState>`. It assumes `RecoveryRequest : IJobRequest`, `RecoveryState : JobState`, and the two existing grain interfaces `IRepairIndex` and `IRebuildCatalog`, each deriving a typed `IJobStep<,,>`:
+Job statuses: `None` (unset), `PreparingJob`, `PreparingSteps`, `StartingSteps`, `Running`, `CompletedSuccessfully`, `CompletedWithFailures`, `Stopped`, `Failed`, `Removing`. Step statuses: `Unknown` (unset), `Scheduled`, `Running`, `CompletedSuccessfully`, `CompletedWithFailure`, `Stopped`, `Failed`, `Removing`, `Unreachable`.
 
-```csharp
-// Copyright (c) Cratis. All rights reserved.
-// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+## Default path
 
-protected override Task<IImmutableList<JobStepDetails>> PrepareSteps(RecoveryRequest request) =>
-    Task.FromResult<IImmutableList<JobStepDetails>>(
-    [
-        CreateStep<IRepairIndex>(request, stage: 0),
-        CreateStep<IRebuildCatalog>(request, stage: 10)
-    ]);
-```
+Names are illustrative: a "reindex" job that plans one step per shard.
 
-Import `System.Collections.Immutable` and `Cratis.Choreography.Jobs` in that job file. `CreateStep<TStep>` takes the **grain interface**, not the implementation. Its stage overload accepts `JobStepStage`, with implicit integer conversion.
+1. **Define** the marked request, job and step grain contracts and state. Plan one step per shard; leave scheduling hooks at their defaults.
+2. **Implement** validation, initialization and idempotent work. Persist required output before reporting success.
+3. **Host** with Choreography, MongoDB jobs storage and a recovery catalog listing every scope and namespace on every silo. Use in-memory storage only for local work.
+4. **Start** with the local jobs service. Branch on start errors; acceptance is not completion.
+5. **Observe** progress through the scoped jobs manager. **Stop, drain or delete** through the jobs service.
 
-Every step in a stage reaches an outcome before later stages start; steps within a stage run in parallel. All steps are prepared up front, so later-stage preparation cannot read the effects of earlier-stage execution. Read such dependencies in `PerformStep`.
+See Define a job, Define a step, Host the silo, and Lifecycle, recovery and placement in your language reference.
 
-A failed stage stops the pipeline by default: later steps become `Unreachable`, and the job completes with failures. A best-effort stage may override `GetFailureBehaviorFor(JobStepStage)` to return `JobStageFailureBehavior.ContinueWithNextStage` (namespace `Cratis.Choreography.Jobs.Stages`). Do not silently continue when a later stage relies on the failed output.
+## Rules that keep jobs correct
 
-Requires 1.25.0 for durable step plans: preparation requests must round-trip through the host's JSON options. Invalid plans return `StartJobError.InvalidStepPlan`. Recovery reuses identities and requests, prepares only unsaved steps, and never calls `PrepareSteps` again. Put retry-safe initialization needed before start **and** resume in `OnBeforeDispatchingJobSteps(JobStepDispatchContext)`, after the respective start/resume hook. `InitializationMayBeIncomplete` flags recovery from preparing/starting, not exactly-once initialization. A failed hook dispatches nothing; recovery never replays the start hook. A legacy preparing/starting job without a saved plan returns `CannotResumeJobError.MissingStepPlan` rather than inventing identities.
+- **Keep wire identities stable.** Add request/state members without renaming or retyping. Do not rename or move live step types. Pin job type names if needed.
+- **Use activation callbacks, never call your own step grain.** Capture inputs, call out, commit in a second callback. Never call another grain or await a second callback inside one.
+- **Send outside input to the job.** Persist it in job state and keep the job if the input must survive success. Do not write live step state from outside.
+- **Keep hooks idempotent.** Stop and step-completion hooks can repeat; reconciliation can bypass the step hook. Check write errors separately from callback refusal.
+- **Attempt backoff is in memory.** A pending failed attempt counts as final after reactivation.
+- **Register consistently across silos.** A silo without admission admits everything. Missing jobs storage fails at first job activation, not host startup.
 
-## 3. Start locally and recover every scope
+## Capability catalog
 
-Requires 1.18.0 for the singleton local service `Cratis.Choreography.Jobs.IJobs`, registered by `AddCratisChoreography`. Prefer `Start<TJob,TRequest>(new JobKey(scope, namespace), request)` (or its explicit job-id overload), `Stop(key, jobId)` and `Delete(key, jobId)` during rolling upgrades. Generic `IJobsManager.Start`/`GetJobsOfType` send types through a manager that may run an older release and cannot decode them.
+One line per capability; exact names and shapes are in your language reference.
 
-Inspect `Result<JobId, StartJobError>` before telling a caller that work started. `FailedStartingSomeJobSteps` means remaining work is still running, not that nothing started; `AllJobStepsFailedStarting` means no step started. Start success is not completion. Match `StopJobResult`/`DeleteJobResult`: accepted, `NotFound`, `UnknownJobType`, or `Refused` with the job's error. Unknown types require a release that knows the type; exceptions propagate. Deletion acceptance is not completed removal. Third-party storage should override `IJobStorage.GetJobType` with a metadata-only read; its fallback reads the request too.
+**Define a job**
 
-`IGrainFactory.GetJobsManager(scope, namespace)` remains available. `IJobsManager.Resume(JobId)` returns **`Task<bool>`**; false means nothing took the job: do not wait for a completion callback as though resumption succeeded. True may also mean already running or finalized. `IJobsManager.Stop` returns `Result<StopJobError>`; preserve a persistence refusal. `Rehydrate()` returns after loading/preparing interrupted jobs, before its bounded background drain resumes them all. `StartStepsInBackground = true` moves step preparation/start to the next turn after durability; later failures belong to the job, not Start.
+- Job base over request and job state; job grain interface over one request; job-request marker - every job.
+- Job-type attribute - pin the stored job type name before renaming or to resolve a name clash.
+- Plan steps (required) - return the complete plan for a start; recovery does not replan.
+- Create step (step interface, request) and create step with stage - one plan entry per piece; stages order pipelines (`First` is the default stage; gaps between stage values are fine).
+- Keep after completed (default off) - keep a successful job queryable, or keep outside input it recorded.
+- Keep after completed with failures (default on) - turn off for short-cadence jobs that report failures elsewhere.
+- Start steps in background (default off) - start returns once the job is durable; step start failures are only logged.
+- Max active steps (default from options) - per-job window; the next step starts as one finishes.
+- Can retry failed steps (default off) - allow the manager's retry-failed-steps; unavailable for jobs with stages.
+- Should retry step (step id, result, attempt) - retry a timeout but not a rejected input; default retries while attempts remain.
+- Step retry delay (failed attempt) - compute your own backoff.
+- Failure behaviour for stage - stop the job (default: later steps become `Unreachable`) or continue with the next stage for a best-effort stage.
+- Active silos - override which silos the lease watchdog treats as alive.
+- Before starting steps / before resuming steps hooks - work that must precede the first or the resumed dispatch.
+- Before dispatching steps hook (context says initialization may be incomplete) - idempotent initialization needed on both start and resume; failure dispatches nothing.
+- All steps completed / failed to prepare / stopped hooks - react to the outcome; the stopped hook also runs on removal and may run again.
+- Step completed or stopped hook (step id, result) - react to reported outcomes, not the sole path for durable output.
+- Can resume - refuse a resume; job details - display string for the job.
+- Job members: id, key, request, own reference, storage, all-steps-succeeded flag, write state (inspect its result).
 
-Requires 1.17.0 for automatic recovery on silo activation/member death. Provide singleton `IJobsManagerKeys` implementations on **every silo**, enumerating all host-owned scope/namespace pairs through `GetKeys(CancellationToken)`. The default remembers only keys used in this process: it is not a durable catalog. Providers run outside request scope; never inject a current tenant/user or scoped database. Requires 1.23.3 (1.24.2 for provider construction failures) for automatic recovery retries of failed providers/managers, from 1 second doubling to 60 seconds until success or silo shutdown. There is no periodic sweep by default. `AddCratisChoreography` registers recovery; separately configured silos need `AddCratisChoreographyJobsRecovery()` (`Cratis.Choreography.Hosting`).
+**Define a step**
 
-Read [lifecycle and placement](references/lifecycle-and-placement.md) for drain/admission, bounded attempts, placement, custom storage compatibility and step test runs.
+- Step base over request, result and step state; step grain interface; step state base (status, attempt, progress, lease, stage, name).
+- Prepare step - validate the request; prepare errors are `Unknown`, `WrongRequestType`, `CannotPrepare`, `UnexpectedErrorPreparing`.
+- Initialize state - after successful validation; populate state without assuming the initialization runs only once.
+- Perform step (state snapshot, cancellation) - the work; an exception counts as failure.
+- Create cancelled result from current state - partial result for a stopped run, or none.
+- Step result: succeeded (optional value) or failed (error or messages); read back the full result or the error.
+- Activation callback, with or without a value - run on the activation; refused as `NoRun`, `StaleRun`, `Closed` or `Cancelled`; the queue token cancels only callbacks that have not started.
+- Debounced checkpoint / flush checkpoint / write state - make progress durable; any status write flushes.
+- Checkpoint after every batch (default off) - shrink the redo window at the cost of writes.
 
-## 4. Know what storage retains
+Leave the step grain's lifecycle operations (prepare, start, retry, stop, status and failure reports; see Lifecycle, recovery and placement in your language reference) to job orchestration; applications use the jobs service and step overrides.
 
-Successful jobs clear themselves by default; override `KeepAfterCompleted` to retain state. Jobs completed with failures default to `KeepAfterCompletedWithFailures = true`, but retention cleanup still applies.
+**Start and manage jobs**
 
-Keeping a job does not keep successful step state: successful **steps delete their state**. Failed step state is retained. A durable callback receipt, deduplication set or result must live on the **job** (and be persisted), not only on a successful step. Deliver external callbacks to a method on the job's grain interface and preserve `WriteState()`'s `Catch` failure: do not acknowledge a failed write. Step state is not a callback inbox, and a running snapshot does not see later writes automatically.
+- Jobs service: start (key, request), start (key, job id, request), stop, delete, restart (failed job whose steps never ran), resume-failed (failed job from its prepared checkpoint; only once every silo runs 2.18+), stop-and-drain (timeout; zero polls).
+- Start errors: `NotAdmitted` (nothing written), `AlreadyBeenPrepared`, `AlreadyCompleted`, `InvalidStepPlan`, `CouldNotPrepareJobSteps`, `NoJobStepsToStart` (empty plan, job completes), `FailedStartingSomeJobSteps` (job **is** running), `AllJobStepsFailedStarting`, `NotFailed`, `StepsMayHaveRun` (restart refused), `CompletionPending`, `RestartConflict`, `Unknown`.
+- Stop result: stopped, not found, unknown job type, refused (`JobIsCompleted`, `JobIsNotRunning`, `CouldNotPersistStop`, `Unknown`).
+- Delete result: deleted, not found, unknown job type, refused (`JobIsCompleted`, `JobIsAlreadyBeingRemoved`, `CouldNotPersistRemoval`, `Unknown`).
+- Drain result: drained, timed out (call again), completed, not found, unknown job type.
+- Jobs manager for (scope, namespace): rehydrate, start (generic), resume (true/false), resume-if-running, stop, retry failed steps, delete, jobs of type, jobs by query (type, statuses, created before, skip, take - default 100), all jobs, clean up dead jobs.
+- Resume outcomes: success, `JobIsCompleted`, `JobAlreadyRunning`, `JobIsNotRunning`; cannot resume: `JobIsNotPrepared`, `JobCannotBeResumed`, `NotAdmitted`, `MissingStepPlan`, `NotFailed`, `Unknown`; or steps failed to resume.
+- Retry failed steps: count of steps run again, or `Unknown`, `NotSupported`, `JobIsNotCompletedWithFailures`, `CouldNotPersist`.
+- Job grain: stop, resume, resume-if-running, resume-failed, restart, remove, retry failed; job drain: stop-and-drain (drained, timed out, completed).
+- Job state: status and status history, progress (total, successful, failed, stopped, unreachable steps; completed, stopped, has-failures), created, request, plan, pending drain.
+- Step stop errors: timeout (not quiescent), report failed, write failed.
 
-## 5. Register storage and budget concurrency
+**Host the silo**
 
-`IJobsStorage.GetFor(scope, namespace)` returns `JobsStorage`. Scope and namespace are opaque host-owned storage coordinates, not authorization checks. Choose one storage registration alongside `AddCratisChoreography`:
+- Co-host options: enabled, clustering mode, cluster and service ids, database and connection settings, grain storage, workflows and patching (flags and callbacks), local preset.
+- Self-hosted silo - use only for independently hosted Orleans; register Choreography explicitly.
+- MongoDB jobs storage - shared client, database name resolver, retry count and base delay.
+- SQL jobs storage - resolve database options by scope and namespace; built-in migrations own the schema.
+- Jobs storage - in-memory: development and tests; nothing survives the process.
+- Reset jobs storage - after emptying or recreating a database behind the job system.
+- Recovery key catalog - list all scope/namespace pairs without request services.
+- Jobs recovery registration - add when self-hosting.
+- Admission (key, id, type, request) - refuse start, resume or later stages; first refusal wins.
+- Tenancy (current tenant, tenant by key, establish tenant) - bind grain calls to the right tenant.
+- Job and step placement - use the built-in strategy or your own director for eligible workers.
+- Per-silo parallelism metadata - size throttles per machine.
+- Step throttle - cap step bodies per silo; substitute in specs.
 
-| Registration | Package / namespace | Use |
-| --- | --- | --- |
-| `AddCratisChoreographyMongoDBJobsStorage` | `.Storage.MongoDB` / `Cratis.Choreography.Setup` | Durable MongoDB; default database `{scope}+jobs[+{namespace}]`, overridable |
-| `AddCratisChoreographySqlJobsStorage` | `.Storage.Sql` / `Cratis.Choreography.Setup` | Durable EF Core; `OptionsResolver(scope, namespace)` selects `DbContextOptions<JobsDbContext>` |
-| `AddCratisChoreographyInMemoryJobsStorage` | `.Storage` / `Cratis.Choreography.Storage` | Specs/development; restart loses state |
+**Jobs options** (register one constructed instance)
 
-The SQL provider calls `dbContext.Database.Migrate()` automatically before constructing storage. Do not substitute `EnsureCreated` or hand-create tables; grant migration permissions and choose scope-to-database mapping deliberately. `IJobsStorage.Reset()` clears the cache; the next resolution migrates again. There is no MySQL/MariaDB jobs provider.
+- Max parallel steps (default processor count minus one, at least 1) - per silo.
+- Max concurrent step starts (16) - per job start or resume.
+- Max active steps per job (all) - window size.
+- Max step attempts (1) - attempts before a failure counts.
+- Step retry backoff (5 s) and max step retry backoff (5 min) - doubling delay between attempts.
+- Step checkpoint batch interval (100) and step checkpoint flush interval (5 s) - debounced checkpoint durability.
+- Step stop timeout (10 s) - how long a step stop waits for work to settle.
+- Step lease timeout (off) - heartbeat lease; the watchdog restarts a step only when its owner silo is gone and the lease expired.
+- Job watchdog interval (1 min) - storage reconciliation and watchdog-driven restarts; zero or infinite disables the watchdog, not attempt backoff or outcome delivery.
+- Step delivery max attempts (10), step delivery retry delay (1 s), max step delivery retry delay (30 s) - outcome delivery.
+- Max inline step plan size (1 MiB) - externalize larger plans only with a plan store and confirmed support on every silo hosting the job; otherwise inline.
+- Unresolvable job timeout (1 h; zero or less disables) - cleanup fails a preparing job whose type is not registered.
+- Terminal job retention (7 days; infinite keeps) and max terminal jobs per cleanup (100) - retention cleanup.
+- Dead job threshold (1 h), cleanup cadence (1 h), max concurrent cleanup (4) - removal of jobs stuck preparing.
+- Max concurrent rehydration (8) - jobs resumed at once during recovery.
 
-`JobsOptions` properties are **init-only**: supply a constructed instance through the host's options mechanism, not assignment in `Configure(options => …)`.
+**Workers**
 
-| Option | Default | Purpose |
-| --- | --- | --- |
-| `MaxParallelSteps` | `max(1, ProcessorCount - 1)` when unset | Execution throttle per silo |
-| `MaxConcurrentStepStarts` | `16` | Startup/resume calls per job, not execution limit |
-| `MaxConcurrentRehydration` | `8` | Jobs resumed concurrently by a manager |
-| `MaxConcurrentCleanup` | `4` | Dead-job deletions |
-| `StepCheckpointBatchInterval` | `100` | Batches between durable checkpoints |
-| `StepCheckpointFlushInterval` | `5 seconds` | Timed flush; nonpositive disables it |
-| `DeadJobThreshold`, `CleanupCadence` | `1 hour` each | Preparation-with-no-steps scavenging; saved plans are excluded |
-| `TerminalJobRetention` | `7 days` | Terminal history; `Timeout.InfiniteTimeSpan` retains indefinitely |
-| `MaxTerminalJobsPerCleanup` | `100` | Bounded oldest-first cleanup page |
+- Worker grain base over request and result, with a matching grain interface (Guid key) - one in-memory background task per grain.
+- Start (optional cancellation, checked only before the work begins) - refuse while a task is active or after success; a failed or stopped run can start again once cleared.
+- Work status: `NotStarted`, `Running`, `Completed`, `Failed`, `Stopped`; exception of a failed run.
+- Get result - never waits: the result (value, error `None`/`Cancelled`/`WorkerError`/`PerformingWorkError`, exception) or `NotStarted`, `NotFinished`, `WorkCancelled`.
+- Limits: no durability, no cancellation inside the work (hold your own cancellation source), no concurrency cap; keep the grain alive yourself if idle collection must not end the work. Work that must survive, retry or report progress is a job step.
 
-Concurrency values below one become one. Retention does not delete preparing/running/stopped/removing jobs. Larger checkpoint intervals increase post-crash redelivery, not delivery guarantees.
+**Test a step**
 
-## State machines and verification
+- Begin a test run on a step hosted in a test silo (optional stand-in scheduler) - without a run every activation callback is refused `NoRun`.
+- Perform (state) - runs the work off the stand-in activation and returns its result; closes admission when it returns.
+- Stop (cancel, admission stays open) and close admission (refuse new callbacks, work continues).
+- Activation, is-on-activation, cancellation, admission open, callbacks settled - assert state changes happen only in callbacks; await settlement first.
+- A second live run or a superseded run fails; a run records and delivers nothing to a job.
 
-Use [state-machines.md](references/state-machines.md) for `StateMachine<TStoredState>` and `EventSourcedStateMachine<TModel>`. Neither makes external effects exactly-once.
+**State machines** - see State machines in your language reference for declarations and transition order.
 
-Verify planning, invalid/missing saved plans, idempotent redelivery, stop/resume/refusal, failed barriers/Unreachable, retention and persistence failures. Exercise durable storage restart recovery and SQL migration permissions. A build alone cannot establish crash recovery. Do not operate a live store merely to validate an example.
+- Stored machine base - register a named grain storage provider, or supply storage directly when the grain owns that dependency.
+- Stored state base - persist the current state type so activation can restore it without repeating entry actions.
+- Create states (required) - declare the state objects for the machine.
+- Initial state - choose first entry when no current state is recorded.
+- Activation hook - initialize from storage before states are created.
+- Resolve activation state - choose the activation state from stored data when the default is insufficient.
+- Transition to (generic or runtime type) - request a move; a refused transition does nothing.
+- Can transition to (generic or runtime type) - test a guard when a caller needs to branch.
+- Current state, states, active-state flag and grain identity - inspect the machine or identify action context.
+- Before/after entering and before/after leaving hooks - machine-wide work around each state change.
+- State base and allowed transitions - define which moves a state offers.
+- State transition guard - make an allowed move conditional on stored state.
+- Enter and leave hooks - compute stored state before the corresponding actions run.
+- Define actions (entry, running, exit), or override the three action lists - choose which phase owns each action.
+- Assign a machine to a state - test the state with a substitute.
+- Add a custom action - use when the built-in actions cannot express the work.
+- Run code - perform local work against the action context.
+- Call a service (typed or via the service provider) - resolve a dependency for an action.
+- Run a process (individual arguments) - run a known executable without a shell.
+- Run a process (argument sequence, optional working directory and timeout) - control where it runs or bound runtime.
+- Transition action - request a state change from an action.
+- Start workflow action (id, trigger, optional scope) - hand off to a workflow.
+- Execute command action - invoke an Arc command.
+- Append event action (optional target) - record a Chronicle event.
+- Read actions - inspect the builder's list.
+- Build actions - compose one ordered action.
+- Event-sourced machine base and string-keyed grain contract - use a Chronicle read model instead of grain state.
+- Event-sourced key and model - access the addressed source and current read model.
+- Refresh (event type and context) - delivery entry point; leave it to Chronicle integration.
+- Define projection - declare the read model projection if one is not already registered.
+- Define transitions (on event, optional guard, target state) - route delivered events to state changes.
+- Resolve state - derive the activation state from the model; keep it consistent with event-driven transitions.
+- Model-changed hook - react to a refresh before evaluating transitions.
+- Look up the grain (composite key, store and source, or store name, source and optional namespace) - address the right model instance.
+- Register event-sourced machines (silo or services) - wire discovery, projections and reactors.
+- Discover machines (default on) - automatically find machine classes.
+- Explicit machine types - add machines or select only named classes when discovery is off.
+- Catch-up timeout and poll interval - bound how long a materialized model can delay event handling and how often it is checked.
+
+## Verify
+
+Specify plan failures, replay, stop/resume refusals, stage failure, retention and failed writes. Test restart recovery with durable storage and SQL migration permissions if applicable. Never validate examples against a live store.

@@ -7,7 +7,7 @@ namespace Cratis.Screenplay.Generation;
 
 readonly record struct FactEnvelope(FactId Id, SubjectId Subject, Evidence Evidence, string Path);
 
-static class AdapterContributionFreezer
+internal static partial class AdapterContributionFreezer
 {
     public static FrozenAdapterContributionInput Freeze(
         AdapterDescriptor? descriptor,
@@ -94,6 +94,11 @@ static class AdapterContributionFreezer
             EmittedFactCapabilities = Canonical(descriptor.EmittedFactCapabilities)
         };
     }
+
+    internal static string StablePathComponent(string? value, string fallback) =>
+        AdapterContributionText.IsNormalized(value, false)
+            ? value!
+            : $"{fallback}:{Convert.ToHexString(System.Text.Encoding.UTF8.GetBytes(value ?? string.Empty))}";
 
     static ImmutableArray<AdapterApiCapability> FreezeApiCapabilities(
         ImmutableArray<AdapterApiCapability> capabilities,
@@ -200,6 +205,7 @@ static class AdapterContributionFreezer
         var envelope = new FactEnvelope(id, subject, evidence, path);
         return fact switch
         {
+            ValidatorApplicationFact => CentrallyDerivedFact(fact, path, context),
             ArtifactFact artifact => new ArtifactFact
             {
                 Id = id,
@@ -254,6 +260,7 @@ static class AdapterContributionFreezer
                 Evidence = envelope.Evidence,
                 Definition = FreezeConceptValidation(validation.Definition, $"{envelope.Path}.Definition", context)
             },
+            ValidatorDeclarationFact or ValidatorApplicabilityFact or ValidationActivationFact => FreezeValidatorFact(fact, envelope, context),
             _ => FreezeSpecificationFact(fact, envelope, context)
         };
 
@@ -364,15 +371,8 @@ static class AdapterContributionFreezer
     static GenerationFact? FreezeGranularFact(
         GenerationFact fact,
         FactEnvelope envelope,
-        AdapterContributionAdmissionContext context) => fact switch
-        {
-            ArtifactDeclarationFact declaration => GranularFactFreezer.Freeze(declaration, envelope.Id, envelope.Subject, envelope.Evidence, envelope.Path, context),
-            ArtifactMemberDeclarationFact member => GranularFactFreezer.Freeze(member, envelope.Id, envelope.Subject, envelope.Evidence, envelope.Path, context),
-            ArtifactMemberTypeUseFact typeUse => GranularFactFreezer.Freeze(typeUse, envelope.Id, envelope.Subject, envelope.Evidence, envelope.Path, context),
-            TypeUseBindingFact binding => GranularFactFreezer.Freeze(binding, envelope.Id, envelope.Subject, envelope.Evidence, envelope.Path, context),
-            ArtifactMemberRoleFact role => GranularFactFreezer.Freeze(role, envelope.Id, envelope.Subject, envelope.Evidence, envelope.Path, context),
-            _ => FreezeTypeUseOmission(fact, envelope, context)
-        };
+        AdapterContributionAdmissionContext context) =>
+        GranularFactFreezer.Freeze(fact, envelope, context) ?? FreezeTypeUseOmission(fact, envelope, context);
 
     static GenerationFact? FreezeTypeUseOmission(
         GenerationFact fact,
@@ -689,9 +689,22 @@ static class AdapterContributionFreezer
                 : FreezeArtifactKey(definition.Artifact, $"{path}.Artifact", context),
             ErrorCode = definition.ErrorCode,
             ErrorMessage = definition.ErrorMessage,
-            Values = FreezeValueKeys(definition.Values, $"{path}.Values", context)
+            Values = FreezeValueKeys(definition.Values, $"{path}.Values", context),
+            EventSource = definition.EventSource is null
+                ? null
+                : FreezeEventSource(definition.EventSource, $"{path}.EventSource", context)
         };
     }
+
+    static SpecificationEventSource FreezeEventSource(
+        SpecificationEventSource source,
+        string path,
+        AdapterContributionAdmissionContext context) => new()
+    {
+        Kind = source.Kind,
+        Type = source.Type is null ? null : FreezeType(source.Type, $"{path}.Type", context),
+        Scalar = source.Scalar
+    };
 
     static SpecificationValueDefinition FreezeValue(
         SpecificationValueDefinition? definition,
@@ -987,11 +1000,6 @@ static class AdapterContributionFreezer
         return $"Contribution.Diagnostics[{code}]";
     }
 
-    static string StablePathComponent(string? value, string fallback) =>
-        AdapterContributionText.IsNormalized(value, false)
-            ? value!
-            : $"{fallback}:{Convert.ToHexString(System.Text.Encoding.UTF8.GetBytes(value ?? string.Empty))}";
-
     static int FactFamily(GenerationFact fact) => fact switch
     {
         ArtifactFact => (int)GenerationFactCapability.Artifact,
@@ -1006,6 +1014,9 @@ static class AdapterContributionFreezer
         ConceptRepresentationFact => (int)GenerationFactCapability.ConceptRepresentation,
         ConceptAttributeFact => (int)GenerationFactCapability.ConceptAttribute,
         ConceptValidationRuleFact => (int)GenerationFactCapability.ConceptValidationRule,
+        ValidatorDeclarationFact => (int)GenerationFactCapability.ValidatorDeclaration,
+        ValidatorApplicabilityFact => (int)GenerationFactCapability.ValidatorApplicability,
+        ValidationActivationFact => (int)GenerationFactCapability.ValidationActivation,
         _ => SpecificationFamily(fact)
     };
 

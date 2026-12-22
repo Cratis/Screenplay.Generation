@@ -2,78 +2,110 @@
 <!-- Copyright (c) Cratis. All rights reserved. -->
 <!-- Licensed under the MIT license. See LICENSE file in the project root for full license information. -->
 
-# Complete example: gates, an availability, a persona audience and a provided value
+# Availability examples
 
-Gates sit at module, feature, slice, command and screen level and AND down the path. The persona
-`audience` line is authoring metadata. The `provide` at application level is read by the
-availability's `when` and by the command's gate; the slice-level query reads
-`$context.arguments`, which only a query has.
+## Contents
+
+- Combine an availability with a provided value
+- Persona audiences and grouped gates
+- Gate on fields of a record
+
+Names in the examples (`Fleet`, `Vessel`, `Plus`, `Preview`, `EarlyAccess`, `PilotAccess`, `region`) are illustrative.
+
+## Combine an availability with a provided value
+
+This feature is offered on Plus in the configured region. The module's literal provider supplies a value to both kinds of request without needing a command input or query argument. A persona's `audience` line helps readers understand the intended audience; it does not grant membership.
 
 ```screenplay
 audience Plus
-  description "Customers on the Plus commercial package"
+  description "Customers on the Plus package"
 
-audience Preview
-  description "Tenants taking part in the preview"
-
-availability DataQuality
-  description "Sold with the Plus package, once the vessel has reported"
+availability NordicPlus
+  description "Vessel reporting on Plus in the Nordics"
   for Plus
-  when $context.vessel.hasReported == true
-
-availability Everything
-  description "Anything sold or being previewed"
-  for Plus or Preview
+  when $context.region == "Nordics"
 
 persona FleetManager
   audience Plus
 
-provide vessel Vessel optional from query VesselByKey by $context.arguments.vesselId
-
 module Fleet
-  available with Everything
+  provide region String from "Nordics"
 
-  feature DataQuality
-    available with DataQuality
+  feature Vessels
+    available with NordicPlus
 
-    slice StateChange ReportVessel
-      available for Plus and (Preview or Plus)
-
-      event VesselReported
-        note String
-
-      command ReportVessel
-        available when $context.vessel.hasReported == true
+    slice StateChange RegisterVessel
+      command RegisterVessel
         vesselId Uuid identifier
-        note String
-        produces VesselReported
+        name     String
+        produces VesselRegistered
           for vesselId
-          note = note
+          name = name
 
-      screen ReportScreen
-        available for Plus
-        action ReportVessel for screen
+      event VesselRegistered
+        name String
+
+      screen RegisterScreen
+        action RegisterVessel for screen
 
     slice StateView Vessels
       query VesselByKey => Vessel optional
-        available for Plus
         by vesselId Uuid
 
       readmodel Vessel
-        vesselId Uuid
-        hasReported Bool
-
-      event VesselRegistered
-        vesselId Uuid
+        vesselId Uuid key
+        name     String
 
       projection Vessels => Vessel
-        from VesselRegistered key vesselId
-          vesselId = vesselId
-
-      screen VesselScreen
-        available for Preview
+        from VesselRegistered
+          vesselId = $eventSourceId
+          name     = name
 ```
 
-The application-level `provide` has to resolve per request for the command as well as the query;
-`$context.arguments.vesselId` does not exist for a command, so state a slice-level override with
-`$context.command.<key>` when a command needs the value.
+When a condition needs a per-record value instead of a literal, source it from a keyed snapshot query at the consuming slice. On an Arc host, which is what Stage renders, key it with `$context.arguments.<key>` for a command and for a query alike; `$context.command.<key>` is always absent there.
+
+## Persona audiences and grouped gates
+
+A persona lists every audience it is in, one `audience` line per membership. The audience declaration itself accepts only an optional `description`. The persona list is for the board, Studio and documentation, and is absent from the executable model. Do not invent member or grant events in the model; GuestList owns the actual changes at runtime.
+
+The excerpt leaves out the declarations of `Preview`, `EarlyAccess` and the `PilotAccess` availability. A real model declares them, or the compiler warns (`PLAY1135`, `PLAY1136`) and the gate stays closed.
+
+```screenplay excerpt
+persona Operator
+  audience Plus
+  audience Preview
+
+availability Rollout
+  description "Plus customers in the preview or early access"
+  for Plus and (Preview or EarlyAccess)
+  when $context.region == "Nordics"
+
+module Fleet
+  feature Vessels
+    available with Rollout or PilotAccess
+```
+
+- `for`, `when` and `with` take one form per line. To mix forms, name them in an `availability` block and gate with `with`.
+- In `for` and `with` lines, `and` binds before `or`; use parentheses when the grouping would otherwise change the offered audience. `not` is legal only on an audience name in a `for` line (it binds before `and`); `with not Rollout` is an error. `with Rollout or PilotAccess` combines named availabilities.
+- A `when` line is one condition with its own `and` and `or`. It combines conditions, not audience or availability names.
+
+## Gate on fields of a record
+
+Provide the record from a keyed snapshot query, then compare its typed fields. An absent record leaves the gate closed.
+
+```screenplay excerpt
+slice StateView VesselSnapshot
+  query VesselByKey => Vessel optional
+    by vesselId Uuid
+
+  readmodel Vessel
+    vesselId Uuid key
+    hasReported Bool
+    isRetired Bool
+
+slice StateView VesselReport
+  provide vessel Vessel optional from query VesselByKey by $context.arguments.vesselId
+  available when $context.vessel.hasReported == true and $context.vessel.isRetired == false
+```
+
+For a gated command, provide the same record at the command's slice. An Arc host hands the command's input to the provider as `arguments`, so the line is the same: `provide vessel Vessel optional from query VesselByKey by $context.arguments.vesselId` reads the command's `vesselId` property. The model language's `$context.command.vesselId` is never supplied by an Arc host.

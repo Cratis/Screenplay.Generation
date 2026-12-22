@@ -51,7 +51,7 @@ static class MixedSliceFallbackAdmission
         if (fallback.Version != 1 || !ValidName(fallback.Slice)) context.Add(AdapterContributionAdmissionDiagnosticCode.InvalidKindOperand, $"{path}.MixedSliceFallback", "Mixed-slice fallback requires version 1 and an optional slice name without path components", fact.Id, fact.Subject);
         if (fallback.Evidence.Adapter != fact.Evidence.Adapter) context.Add(AdapterContributionAdmissionDiagnosticCode.EvidenceAdapterMismatch, $"{path}.MixedSliceFallback.Evidence", "Fallback evidence must belong to the contributing adapter", fact.Id, fact.Subject);
         context.Enum(fallback.Evidence.Strength, EvidenceStrength.Unknown, $"{path}.MixedSliceFallback.Evidence.Strength", fact.Id, fact.Subject);
-        if (fallback.Evidence.Source is { } source) AdapterContributionAdmissionValidator.ValidateSource(source, $"{path}.MixedSliceFallback.Evidence.Source", fact.Id, fact.Subject, authority, context);
+        if (fallback.Evidence.Source is { } source) AdapterContributionAdmissionValidator.ValidateSource(new SourceReference(source, $"{path}.MixedSliceFallback.Evidence.Source", fact.Id, fact.Subject), authority, context);
     }
 
     public static void ValidateCapability(GenerationFact fact, AdapterDescriptor descriptor, string path, AdapterContributionAdmissionContext context)

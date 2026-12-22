@@ -34,41 +34,13 @@ public static class DotNetTypeShapes
     /// <returns>The exact source-neutral type use from outermost wrapper to terminal named type.</returns>
     public static TypeUseDefinition TypeUseFor(ITypeSymbol type, DotNetAnalysisContext context)
     {
-        List<TypeUseShapeKind> shape = [];
-        var current = type;
-        while (true)
+        var (terminal, shape) = Unwrap(type);
+        return new TypeUseDefinition
         {
-            if (current is INamedTypeSymbol nullable &&
-                nullable.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
-            {
-                shape.Add(TypeUseShapeKind.Optional);
-                current = nullable.TypeArguments[0];
-                continue;
-            }
-
-            if (current.NullableAnnotation == NullableAnnotation.Annotated)
-            {
-                shape.Add(TypeUseShapeKind.Optional);
-                current = current.WithNullableAnnotation(NullableAnnotation.NotAnnotated);
-                continue;
-            }
-
-            var (elementType, isCollection) = CollectionElementOf(current);
-            if (isCollection)
-            {
-                shape.Add(TypeUseShapeKind.Collection);
-                current = elementType;
-                continue;
-            }
-
-            shape.Add(TypeUseShapeKind.Named);
-            return new TypeUseDefinition
-            {
-                Name = TypeName(current),
-                ObservedTypeSubject = current is INamedTypeSymbol named ? context.SubjectForType(named) : null,
-                Shape = shape
-            };
-        }
+            Name = TypeName(terminal),
+            ObservedTypeSubject = terminal is INamedTypeSymbol named ? context.SubjectForType(named) : null,
+            Shape = shape
+        };
     }
 
     /// <summary>
@@ -150,6 +122,40 @@ public static class DotNetTypeShapes
         SpecialType.System_Single => "Decimal",
         _ => NamedTypeName(type)
     };
+
+    internal static (ITypeSymbol Terminal, IReadOnlyList<TypeUseShapeKind> Shape) Unwrap(ITypeSymbol type)
+    {
+        List<TypeUseShapeKind> shape = [];
+        var current = type;
+        while (true)
+        {
+            if (current is INamedTypeSymbol nullable &&
+                nullable.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
+            {
+                shape.Add(TypeUseShapeKind.Optional);
+                current = nullable.TypeArguments[0];
+                continue;
+            }
+
+            if (current.NullableAnnotation == NullableAnnotation.Annotated)
+            {
+                shape.Add(TypeUseShapeKind.Optional);
+                current = current.WithNullableAnnotation(NullableAnnotation.NotAnnotated);
+                continue;
+            }
+
+            var (elementType, isCollection) = CollectionElementOf(current);
+            if (isCollection)
+            {
+                shape.Add(TypeUseShapeKind.Collection);
+                current = elementType;
+                continue;
+            }
+
+            shape.Add(TypeUseShapeKind.Named);
+            return (current, shape);
+        }
+    }
 
     static TypeReferenceDefinition CreateTypeReference(
         ITypeSymbol type,

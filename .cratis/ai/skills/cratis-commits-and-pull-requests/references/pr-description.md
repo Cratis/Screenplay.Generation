@@ -2,90 +2,111 @@
 <!-- Copyright (c) Cratis. All rights reserved. -->
 <!-- Licensed under the MIT license. See LICENSE file in the project root for full license information. -->
 
-# The pull request description
+# Describe the delivery
 
-The contract (the description is the release note, the issue-reference rules, the reviewer-note rule) stays always-on in [pull-requests.md](../../../rules/pull-requests.md). This reference holds the detailed shape, the forbidden list and a worked example.
+## Contents
 
-**The PR description is published verbatim as the GitHub release. In repositories released by `cratis/release-action`, it also closes every issue written as `(#n)`; elsewhere, follow the repository's own release and issue-closing process.** Write the note the person upgrading should read, not a development write-up. The same contract applies to release notes typed into a manual workflow run or written straight into a release. Where it is installed, the `policy / verify` check enforces it on release-bound PRs into the default branch carrying `major`/`minor`/`patch` (it re-runs when the label is added); its release-note step warns on `no-release` and unlabelled PRs, which must still be written this way because any of them may become releasable. `release-action` does not run for a `no-release` PR, so `(#n)` closes nothing there. Editing the description re-runs the check. HTML comments are not shown on the release page and the check ignores them for headings, keywords and placeholders, and `release-action` removes them before publishing, so a `(#n)` only inside a comment closes nothing; the check fails it, so never put an issue reference in a comment. The template's own comment can stay: its example issue references are inline code, and the comment is not published.
+- Default
+- Body shape for release notes
+- Never in the body
+- Links and markup
+- Issue references
+- Keep the release note true to the diff
+- Check before submitting
 
-**A change to a hook script or its wiring (`.cratis/ai/hooks/**`) needs a release-note line that tells consumers to run `cratis ai update`; a hook fix does not reach a repository until they do.**
+## Default
 
-## Allowed shape
+Use the repository's pull request template and say what a consumer gets: short, user-facing bullets, with migration guidance for anything breaking. Follow this shape when the body is checked by Cratis policy or used as release notes. Otherwise use the repository's own description and issue-closing process.
 
-- Follow the repository's pull request template (`.github/pull_request_template.md`) within this contract.
-- An optional summary, first, only when one cohesive theme spans the bullets: **either** a `## Summary` section (short, user-facing prose) **or** one unheaded lead paragraph (1–3 sentences), never both. `Summary` is a level-2 heading; `# Summary` is the wrong level. No bullets before the first section.
-- Then only these `##` sections, each at most once, in this order after any `## Summary`: `## Added`, `## Changed`, `## Fixed`, `## Removed`, `## Security`, `## Deprecated`. Keep only the sections that have bullets: a section holding only prose, a code example or `None.` fails the check, so delete it. `###` sub-headings inside a section are fine unless they use a forbidden name; inside a section even `### Added` is only a sub-heading, and a section itself is always level 2.
-- A `major`/`minor`/`patch` PR needs at least one bullet under an allowed section.
-- Bullets are short, self-contained and user-facing: what a consumer compiles against, runs or observes. A user-visible fix may add one sentence of root cause or regression guard, stated as observable behavior. Credit an external contributor by name or handle, unless they asked not to be named.
-- Breaking changes and upgrade actions are bullets in `## Changed` or `## Removed` that state the action. A longer migration story goes in the docs, linked by absolute URL.
-- Do not list internal plumbing (storage, converters, gRPC internals, specs, file lists, refactor narration).
+## Body shape for release notes
+
+Policy can check a body without publishing it. For a single-PR release, `cratis/release-action` uses the body after stripping closed comments outside code. If no notes remain, GitHub generates them. Batched releases can combine several descriptions rather than publish any one verbatim.
+
+Follow [the pull request contract](pr-contract.md) for the summary, section order and required change bullets.
+
+- Write each bullet as the change a consumer observes. Include the migration step for a breaking change.
+- Closed HTML comments are removed before publishing, so a template hint left in a comment is harmless. A body that is only a comment counts as no notes, and an unclosed comment is rejected, because it would be published as written.
+
+## Never in the body
+
+Keep reviewer information out of the release notes. Post it immediately in a pull request comment (`gh pr comment <n> --body-file <file>`), even for `no-release`. Policy catches common forms, not all editorial violations:
+
+- Verification, test plans and results: `Tested:`, `Checks:`, "CI green", gate or tier results.
+- Review status and provenance: `Review: approved`, who or which model reviewed or wrote it, `Co-Authored-By:` lines, tool attribution footers, prompt transcripts. The only sanctioned attribution is the hidden agent-trace marker described in the skill.
+- Delivery mechanics: `Draft:`, "Stacked on #n", merge or deploy ordering.
+- Claims not yet true: "not yet verified", planned follow-ups, template placeholders.
+- A narrative of the work: what was tried, renamed files, internal refactors with no consumer effect.
+- First-person narration, except quoted UI text. This is editorial policy even when the checker accepts the sentence.
+- Extra headings (including Overview, Description, Changes, Test plan, Verification, Notes or Limitations), empty sections or bullets outside a change section.
+
+A product change to a review feature can still be a valid note; a report on reviewing this change is not.
+
+When you correct a description without its diff, fix only its form: reword claims as the change a consumer observes, move reviewer material to the review comment, and remove template placeholders. Treat the result as unverified and say so when you return it. Before submission, check every claim against the diff as described in Keep the release note true to the diff, and drop any the diff does not support. Never return a body that contains a placeholder for the author to fill in.
+
+## Links and markup
+
+Release notes are read off-repository, so a relative link breaks.
+
+- Absolute `https://` links. A relative path is rejected; `#anchor` and `mailto:` links pass.
+- Avoid raw HTML. An HTML heading or bold or italic line counts as the heading it renders as.
+- Headings are only the summary and the six section names at `##`, plus `###` grouping inside a section.
+- Fenced and inline code are exempt from the keyword, link and issue-reference rules, and are shown as code.
 
 ## Issue references
 
-| Write | Meaning |
+[The pull request contract](pr-contract.md) defines the issue-reference rules; the table shows their effect.
+
+| Written | Effect |
 | --- | --- |
-| `(#n)` at the **end of the bullet that delivers it** | Delivered: in a repository released by `cratis/release-action`, it closes it at release |
-| `(part of #n)` or prose `see #n` | Same issue, related, partial or follow-up: never closes |
-| `Cratis/Repo#n` | Other repository: never closed |
-| one `(#n)` per issue, never `(#n, #m)` | For distinct issues, `(#n, #m)` closes nothing: write `(#n) (#m)` |
+| `… now does X (#12)` | Requests closing issue 12 after release creation |
+| `… (#12) (#13)` | Requests both; one `(#n)` per issue |
+| `… (#12, #13)` | Closes nothing; write `(#12) (#13)` |
+| `… (part of #12)` | Stays open; say what remains |
+| `… (see #12)` or `see #12` | Related, stays open |
+| `… (Cratis/Repo#12)` | Names another repository, closes nothing here |
+| `(#12)` in the summary, a heading or mid-bullet | Policy violation; move it to the end of the delivering bullet |
+| `(#12)` inside an HTML comment | Policy violation; a stripped comment does not close an issue |
+| A closing or linking keyword before a number or issue URL | Policy violation; see the contract's keyword list |
 
-- Nothing but more issue references (also `(part of #n)`, `(see #n)` and `(Cratis/Repo#n)`), closing emphasis, `<br>` and sentence punctuation (a `:` may introduce nested bullets) may follow the delivering `(#n)`. Write one `(#n)` per issue: release-action only matches `(#n)`, so `(#n, #m)` closes nothing; write `(#n) (#m)`.
-- Never use a linking or closing keyword before a number, anywhere: `Close`, `Closes`, `Closed`, `Fix`, `Fixes`, `Fixed`, `Resolve`, `Resolves`, `Resolved`, `Refs`, `Ref`, `References`, also as `Keyword: #n`, with `owner/repo#n`, followed by an issue URL, and wrapped in bold, italics or a link (`**Closes** #n`, `Closes [#n](url)`, `[Closes #n](url)`, and `[Closes](url)` where the link starts a clause). A `Refs #n` line closes nothing and is not a delivery marker: write `(#n)` at the end of the delivering bullet, or `(part of #n)` if it must stay open.
-- Comment on or close an issue when the user's request includes that effect; otherwise prepare a bounded post-merge disposition without performing it. In repositories released by `cratis/release-action`, a delivered `(#n)` is closed by release-action at release, so do not close it by hand; for a `no-release` PR release-action does not run, so any disposition follows this same rule. Elsewhere, follow the repository's own release and issue-closing process.
-- Use a bare `(#n)` only for an issue this PR fully delivers. No issue means no reference. Never use a placeholder such as `(#issue)` or the template's example issue number, and verify every number exists in the right repository; never guess.
+Policy allows only more references, closing emphasis, sentence punctuation and `<br>` (including self-closing forms) after the trailing marker. Omit it when there is no issue. The release action attempts to close open issues in the same repository after creating the release, only if `close-resolved-issues` is enabled and the token can write issues. It skips already closed issues and pull requests. Closure failures warn without failing publication; confirm the actual issue state separately.
 
-## Forbidden anywhere outside code
+## Keep the release note true to the diff
 
-- **Headings** (any level, also written as HTML `<h2>`, `<b>`, `<i>` or a possibly multi-line `<summary>`, or as an `*italic*` line; a heading line is checked like any other, so a keyword, relative link or `(#n)` in one fails too) other than a first `## Summary`, such as Overview, Description, What, Why, How, Context, Changes, What changed, Test plan, Testing, Tests, Verification, Verified, Validation, Quality, Review, Notes, Notes for reviewers, Limitations, Known follow-up, Acceptance, Details, and any `#`/`##` heading not in the allowed list.
-- **Review, verification, testing and provenance notes**: `Review:`, `Reviewed:`, a stand-alone `Reviewed by` line, `Verification:`, `Tested:`, `Testing:`, `Validation:` lines that stand alone or report a result (`Tests: 400 passed`, `Review: approved`); same-provider, cross-provider, Opus-only or Anthropic-only review remarks; the review workflow having passed, returned or run; CI or gate results (`CI green`, `all tests passed`); and a line stating which agent or model wrote the description (`Generated with Claude Code`, `Co-Authored-By:`). A bullet that describes a product change and only mentions review, validation, tests or an AI model (`- Validation: rules now apply to commands (#n)`, `- Reviewed by status is now shown on the dashboard (#m)`) is fine: inside a bullet, a summary or the lead paragraph the check reads a note only when it ends the clause (`- Cross-provider review pending`).
-- **Verification and scope notes**: how or where something was checked (`verified by building …`, `verified in Storybook`, `tested locally`, `Storybook only`), what was not checked (`not yet verified`, `Not verified against a real kernel`), and results (`492/492`, `9 of 9 runs`, `Tier 1 PASS`, `0 warnings, 0 errors`, a `Local:`, `CI:`, `Checks:` or `Checked locally:` line).
-- **Reviewer, merge and deploy instructions**: `Stacked on #n`, `retarget to main once #n merges`, `This PR should be deployed separately`, `Draft:`, `do not merge`, merge or deploy order. If a consumer must upgrade in a set order, write that as an upgrade bullet ("Upgrade the Chronicle kernel to 19.25 before this client").
-- **Provenance**: which branch, commit or build something was checked against (`verified against Arc.TypeScript main (v0.34.0)`). If compatibility matters to the reader, state it as a fact about the release: "Requires `@cratis/arc` 0.34 or later."
-- **Internal state** that is not a consumer change (for example "npm publication remains disabled").
-- **Relative links** (`](Documentation/x.md)`, `](./x)`, `](Source/...)`): they 404 on the release page. Use `https://github.com/Cratis/<Repo>/blob/main/<path>`, a `#anchor` or `mailto:`.
-- **Placeholders and transcripts**: template text, empty sections, Copilot "Original prompt" blocks, agent transcripts.
+Before drafting or updating the body, compare the branch with the actual base. For a pull request into `main`, read `git diff --stat origin/main...HEAD` against a current `origin/main`; substitute the real target ref otherwise.
 
-Reviewer-facing information (test plan, verification, what was not verified, review provenance, stacking, merge or deploy order) goes in a **PR comment** posted right after creating the PR: `gh pr comment <n> --body-file .ai-work/pr-notes.md`. Never put it in the description, even when the PR is labelled `no-release`.
+- Merge the target branch first and refresh the body afterwards. The three-dot diff can still show work that landed independently.
+- Inspect the affected hunks and drop every bullet for work already on the base through another pull request, or dropped while resolving a conflict.
+- Confirm each named version, package and registry against the diff and the current publishing workflow. Do not name a registry the workflow does not publish to.
 
-## Keep the note true to the diff
+Where the called policy runs the drift check, it warns but does not block on drift. Signals include a bullet naming code the diff no longer touches, a version the diff only removes, a registry no workflow publishes to, or a merge from the base that changed the contents.
 
-After merging or rebasing the base branch, and before every body edit, run `git diff --stat origin/main...HEAD`. Delete each bullet whose change is now on main through another PR, or was dropped in conflict resolution. Check every version, package name and registry against the diff and the current `.github/workflows/publish*.yml`; never name a registry the publish workflow does not push to.
+## Check before submitting
 
-## Bad to good
+Run the repository's pull request policy check if it supplies one. Where the Cratis policy applies, write the draft to `pr-body.md` in the ignored `.ai-work` folder, then run the installed checker from the repository root, with `<pr-body>` as that file's literal path:
 
-Bad (a published release note, bullets abridged):
-
-```markdown
-Arc can now construct Chronicle reactors and reducers through its own dependency injection, one scope per delivered batch, as an opt-in preview. npm publication remains disabled.
-
-## Added
-
-- Preview option `withChronicle({ ..., activateArtifactsInScopes: true })` ... (#93)
-
-See [Activate reactors and reducers in Arc scopes](Documentation/chronicle/reactors/scoped-activation.md).
-
-Review: Opus-only (same-provider) review.
-
-Refs #93
+```bash
+node .cratis/ai/hooks/scripts/cratis-check-pr.mjs --body-file <pr-body> --label patch
+node .cratis/ai/hooks/scripts/cratis-check-pr.mjs --body-file <pr-body> --pr 123 --strict
 ```
 
-Good (as corrected):
+| Option | Use |
+| --- | --- |
+| `--body-file <path>` | The draft to check |
+| `--label <name>` | A proposed release label; repeat or comma-separate to model several; replaces the live labels |
+| `--pr <selector>` | Forward a PR number, URL or branch to `gh pr view` for live labels, body, author and base |
+| `--add-label`, `--remove-label` | Model a label edit on that pull request |
+| `--base <branch>` | The target branch when it is not the default |
+| `--repo <owner/name>` | Another repository than the checkout's |
+| `--strict` | Fail on warnings, including drift and fallback rules; use before submitting |
 
-```markdown
-Arc can now construct Chronicle reactors and reducers through its own dependency injection, one scope per delivered batch, as an opt-in preview.
+The local checker is a partial preflight, not the hosted policy job. It enforces intent locally and runs notes and drift. It forwards the policy caller's literal `agent-authors` and `require-agent-trace` inputs. With a policy that supports agent traces, a listed author without a valid trace triggers a warning, or a failure when a trace is required, as in the hosted job. A missing-trace warning alone does not block a `no-release` body. Exit `0` means preflight passed; `1` means it failed. If rule fetch fails, a floating ref can use the bundled rules; a fixed ref normally needs its own valid cache. Exit `3` means **unchecked** because there were no usable rules. Do not claim a pass; retry when rules are available.
 
-## Added
+In a Cratis repository with a recognized policy caller, the shell guard applies that partial preflight to `gh pr create` and `gh pr edit`:
 
-- Preview option `withChronicle({ ..., activateArtifactsInScopes: true })` ... See [Activate reactors and reducers in Arc scopes](https://github.com/Cratis/Arc.TypeScript/blob/main/Documentation/chronicle/reactors/scoped-activation.md). (part of #93)
-```
+- An inline body (`--body`, `-b`) is refused. Pass `--body-file`.
+- Write the body file in an earlier, separate command. A command that writes the file and submits it in one invocation is refused, because the guard reads the file before the command runs.
+- A label-only edit is checked against the current body as well.
+- Values of `--body-file`, `--label`, `--base` and `--repo` must be literal; stdin (`-`), variables and command substitutions are refused. Put every option except `-R`/`--repo` after `gh pr create` or `gh pr edit`.
+- Without live or usable fallback rules, or without Node, it warns and allows; treat that as unchecked.
 
-"npm publication remains disabled" is internal status, the link was relative (it 404s on the release page), the review line is provenance for reviewers, and `Refs #n` is a keyword line. The example issue was only partly delivered by this release, so its bullets use the `(part of #n)` form; `(#n)` would have closed it.
-
-## Before you create or edit a PR
-
-1. Run `node .cratis/ai/hooks/scripts/cratis-check-pr.mjs --body-file <file> --label <intent>`. It runs the exact `policy / verify` release-note rules plus the label and diff checks, and the Bash hook runs it on `gh pr create` and `gh pr edit`.
-2. Read the body against the forbidden list and the issue table above; delete every hit and verify every issue number.
-3. Sections in order, none empty, at most one summary form; every bullet user-facing.
-4. Test plan, verification and review notes are in a PR comment.
-
-If the release-note rules fail, fix the description, not the code.
+When the checker rejects the description, fix the description, not the implementation.

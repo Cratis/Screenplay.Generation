@@ -50,21 +50,31 @@ public sealed class ScreenplayLowerer
             .Select(_ => _.Variants.Single().Definition)
             .ToArray();
         var (concepts, conceptNames) = ConceptLowering.Lower(graph, definitions, sink);
-        var artifactsWithMissingConceptReferences = ReportMissingConceptReferences(definitions, conceptNames, graph.ConceptOnlyMembers, graph.MissingConceptReportingMembers, sink);
-        var context = new LoweringContext(graph, conceptNames, sink);
+        var (compositeNames, compositeSubjects) = CompositeTypeLowering.Plan(graph, definitions, conceptNames, sink);
+        var knownTypeSubjects = conceptNames.Keys.Concat(compositeSubjects).ToHashSet(StringComparer.Ordinal);
+        var artifactsWithMissingConceptReferences = ReportMissingConceptReferences(graph, definitions, knownTypeSubjects, sink);
+        var composites = definitions.Where(definition => definition.Key is { Kind: ArtifactKind.CompositeType, Scope: null } &&
+            compositeNames.ContainsKey(definition.Key.Subject.Value) &&
+            !artifactsWithMissingConceptReferences.Contains(Structural.ArtifactKey(definition.Key))).ToArray();
+        var emittedCompositeNames = composites.ToDictionary(definition => definition.Key.Subject.Value, definition => definition.Name, StringComparer.Ordinal);
+        var context = new LoweringContext(graph, conceptNames, emittedCompositeNames, sink);
         OmitUnplaced(graph, definitions, placements, sink);
         var artifacts = PlaceArtifacts(graph, definitions, placements, artifactsWithMissingConceptReferences);
         OmitUnsupported(graph, artifacts, sink);
+        var supportedArtifacts = artifacts.Where(_ => CanLower(_.Definition.Key.Kind)).ToArray();
+        CompositeTypeLowering.OmitCaptures(composites, SliceLowering.TypeReferenceOwners(supportedArtifacts, context), emittedCompositeNames, context);
+        var compositeTypes = CompositeTypeLowering.Lower(
+            [.. composites.Where(_ => emittedCompositeNames.ContainsKey(_.Key.Subject.Value))], context);
 
         ModuleSyntax[] modules =
         [
-            .. artifacts
-                .Where(_ => CanLower(_.Definition.Key.Kind))
+            .. supportedArtifacts
                 .GroupBy(_ => _.Placement.Module, StringComparer.Ordinal)
                 .OrderBy(_ => _.Key, StringComparer.Ordinal)
                 .Select(_ => SliceLowering.BuildModule(_.Key, _, context))
         ];
 
+        ValidatorLowering.OmitUnavailableTargets(graph, sink);
         return new()
         {
             Application = new ApplicationSyntax(
@@ -73,10 +83,39 @@ public sealed class ScreenplayLowerer
                 [],
                 modules,
                 Generated,
-                new DomainSyntax(domain, Generated)),
+                new DomainSyntax(domain, Generated),
+                Types: compositeTypes.Length == 0 ? null : compositeTypes),
             Diagnostics = [.. sink.Diagnostics.OrderBy(Canonical.Diagnostic, StringComparer.Ordinal)],
             Coverage = sink.Coverage.Build()
         };
+    }
+
+    internal static GenerationDiagnostic? ArtifactKindProblem(ArtifactDefinition artifact, SourceRange? source)
+    {
+        if (CanLower(artifact.Key.Kind))
+        {
+            return null;
+        }
+
+        var diagnostic = IsKnownArtifactKind(artifact.Key.Kind)
+            ? Warning(
+                GenerationDiagnosticCodes.UnsupportedArtifact,
+                GenerationDiagnosticOutcome.Unsupported,
+                $"The recognized {artifact.Key.Kind} artifact '{artifact.Name}' cannot yet be represented by the Screenplay lowerer and was omitted")
+            : Warning(
+                GenerationDiagnosticCodes.UnsupportedArtifactKind,
+                OutcomeFor(artifact.Key.Kind, ArtifactKind.Unknown),
+                $"Artifact '{artifact.Name}' uses unknown or undefined ArtifactKind value '{(int)artifact.Key.Kind}' and was omitted");
+        return diagnostic with { Source = source, Subject = artifact.Key.Subject };
+    }
+
+    internal static SourceRange? SourceForArtifact(ResolvedApplicationGraph graph, ArtifactKey key)
+    {
+        var variants = graph.Artifacts
+            .Where(_ => Structural.ArtifactKey(_.Key) == Structural.ArtifactKey(key))
+            .SelectMany(_ => _.Variants)
+            .ToArray();
+        return FirstSource(variants.SelectMany(_ => _.DeclarationEvidence)) ?? FirstSource(variants.SelectMany(_ => _.Evidence));
     }
 
     static void OmitUnplaced(
@@ -86,7 +125,7 @@ public sealed class ScreenplayLowerer
         LoweringSink sink)
     {
         foreach (var unplaced in definitions.Where(_ =>
-                     _.Key.Kind != ArtifactKind.Concept &&
+                     _.Key.Kind is not (ArtifactKind.Concept or ArtifactKind.CompositeType) &&
                      !placements.ContainsKey(Structural.ArtifactKey(_.Key))))
         {
             sink.Omit(
@@ -114,7 +153,7 @@ public sealed class ScreenplayLowerer
     static void OmitUnsupported(ResolvedApplicationGraph graph, IReadOnlyList<PlacedArtifact> artifacts, LoweringSink sink)
     {
         foreach (var unsupported in artifacts.Where(_ =>
-                     _.Definition.Key.Kind != ArtifactKind.Concept &&
+                     _.Definition.Key.Kind is not (ArtifactKind.Concept or ArtifactKind.CompositeType) &&
                      !CanLower(_.Definition.Key.Kind)))
         {
             sink.Omit(
@@ -125,20 +164,21 @@ public sealed class ScreenplayLowerer
     }
 
     static HashSet<string> ReportMissingConceptReferences(
+        ResolvedApplicationGraph graph,
         IReadOnlyList<ArtifactDefinition> definitions,
-        IReadOnlyDictionary<string, string> conceptNames,
-        IReadOnlySet<ArtifactMemberKey> conceptOnlyMembers,
-        IReadOnlySet<ArtifactMemberKey> reportingMembers,
+        IReadOnlySet<string> knownTypeSubjects,
         LoweringSink sink)
     {
         var missing = definitions
             .SelectMany(definition => definition.Properties
-                .Where(property => MissingConcept(definition, property, conceptNames, conceptOnlyMembers))
+                .Where(property => MissingConcept(property, knownTypeSubjects) &&
+                    !graph.ConceptOnlyMembers.Contains(new() { Artifact = definition.Key, Name = property.Name }))
                 .Select(property => new { Artifact = definition, property.Type }))
             .ToArray();
         var reported = definitions
             .SelectMany(definition => definition.Properties
-                .Where(property => property.Type.Subject is not null && !conceptNames.ContainsKey(property.Type.Subject.Value) && reportingMembers.Contains(new() { Artifact = definition.Key, Name = property.Name }))
+                .Where(property => MissingConcept(property, knownTypeSubjects) &&
+                    graph.MissingConceptReportingMembers.Contains(new() { Artifact = definition.Key, Name = property.Name }))
                 .Select(property => new { Artifact = definition, property.Type }))
             .ToArray();
         foreach (var type in missing
@@ -170,8 +210,8 @@ public sealed class ScreenplayLowerer
         return [.. missing.Select(_ => Structural.ArtifactKey(_.Artifact.Key))];
     }
 
-    static bool MissingConcept(ArtifactDefinition artifact, PropertyDefinition property, IReadOnlyDictionary<string, string> names, IReadOnlySet<ArtifactMemberKey> conceptOnlyMembers) =>
-        property.Type.Subject is not null && !names.ContainsKey(property.Type.Subject.Value) && !conceptOnlyMembers.Contains(new() { Artifact = artifact.Key, Name = property.Name });
+    static bool MissingConcept(PropertyDefinition property, IReadOnlySet<string> knownTypeSubjects) =>
+        property.Type.Subject is { } subject && !knownTypeSubjects.Contains(subject.Value);
 
     static void ReportUnsupportedRelationships(ResolvedApplicationGraph graph, LoweringSink sink)
     {
@@ -201,34 +241,6 @@ public sealed class ScreenplayLowerer
             Source = source,
             Subject = artifact.Key.Subject
         };
-
-    static GenerationDiagnostic? ArtifactKindProblem(ArtifactDefinition artifact, SourceRange? source)
-    {
-        if (CanLower(artifact.Key.Kind))
-        {
-            return null;
-        }
-
-        var diagnostic = IsKnownArtifactKind(artifact.Key.Kind)
-            ? Warning(
-                GenerationDiagnosticCodes.UnsupportedArtifact,
-                GenerationDiagnosticOutcome.Unsupported,
-                $"The recognized {artifact.Key.Kind} artifact '{artifact.Name}' cannot yet be represented by the Screenplay lowerer and was omitted")
-            : Warning(
-                GenerationDiagnosticCodes.UnsupportedArtifactKind,
-                OutcomeFor(artifact.Key.Kind, ArtifactKind.Unknown),
-                $"Artifact '{artifact.Name}' uses unknown or undefined ArtifactKind value '{(int)artifact.Key.Kind}' and was omitted");
-        return diagnostic with { Source = source, Subject = artifact.Key.Subject };
-    }
-
-    static SourceRange? SourceForArtifact(ResolvedApplicationGraph graph, ArtifactKey key)
-    {
-        var variants = graph.Artifacts
-            .Where(_ => Structural.ArtifactKey(_.Key) == Structural.ArtifactKey(key))
-            .SelectMany(_ => _.Variants)
-            .ToArray();
-        return FirstSource(variants.SelectMany(_ => _.DeclarationEvidence)) ?? FirstSource(variants.SelectMany(_ => _.Evidence));
-    }
 
     static SourceRange? SourceForPlacement(ResolvedApplicationGraph graph, ArtifactKey key) =>
         FirstSource(graph.Placements

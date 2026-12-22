@@ -1,7 +1,6 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-using System.Globalization;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -22,7 +21,7 @@ internal static class DotNetCollectionValues
         }
 
         var state = new CollectionState(expression, semanticModel);
-        state.HasUnsupportedRank = ValidateRank(expression, semanticModel, state.Failures);
+        state.HasUnsupportedRank = DotNetArrayShape.ValidateRank(expression, semanticModel, state.Failures);
         var typeInfo = semanticModel.GetTypeInfo(expression);
         var type = typeInfo.Type ?? typeInfo.ConvertedType;
         ValidateType(expression, typeInfo, state.Failures);
@@ -33,16 +32,23 @@ internal static class DotNetCollectionValues
             CollectElement(element, state);
         }
 
+        AddCompilerFailure(expression, state);
+        return ResultOf(state, type);
+    }
+
+    static void AddCompilerFailure(ExpressionSyntax expression, CollectionState state)
+    {
         if (state.Failures.Count == 0 &&
-            DotNetSourceValues.CompilerErrorFailure(expression, semanticModel, "collection") is { } compilerFailure)
+            DotNetSourceValues.CompilerErrorFailure(expression, state.SemanticModel, "collection") is { } compilerFailure)
         {
             DotNetSourceValues.AddFailure(state.Failures, compilerFailure);
         }
+    }
 
-        return state.Failures.Count == 0
+    static DotNetBounded<DotNetSourceValue> ResultOf(CollectionState state, ITypeSymbol? type) =>
+        state.Failures.Count == 0
             ? new DotNetKnown<DotNetSourceValue>(new DotNetCollectionValue(type, [.. state.Values]))
             : new DotNetUnknown<DotNetSourceValue>([.. state.Failures]);
-    }
 
     static IReadOnlyList<SyntaxNode>? ElementsOf(ExpressionSyntax expression, SemanticModel semanticModel) => expression switch
     {
@@ -54,36 +60,6 @@ internal static class DotNetCollectionValues
             when IsDirectCollectionInitializer(collectionCreation, semanticModel) => initializer.Expressions,
         _ => null
     };
-
-    static bool ValidateRank(
-        ExpressionSyntax expression,
-        SemanticModel semanticModel,
-        List<DotNetValueFailure> failures)
-    {
-        if (expression is ArrayCreationExpressionSyntax array)
-        {
-            if (array.Initializer is null)
-            {
-                DotNetSourceValues.AddFailure(failures, new(
-                    DotNetValueFailureKind.Unsupported,
-                    array.GetLocation(),
-                    "An array without an initializer has no individually authored elements"));
-            }
-
-            return ValidateDimensions(array, semanticModel, failures);
-        }
-
-        if (expression is ImplicitArrayCreationExpressionSyntax { Commas.Count: > 0 } implicitMultidimensional)
-        {
-            DotNetSourceValues.AddFailure(failures, new(
-                DotNetValueFailureKind.Unsupported,
-                implicitMultidimensional.GetLocation(),
-                "Only one-dimensional arrays are supported by bounded collection extraction"));
-            return true;
-        }
-
-        return false;
-    }
 
     static void AddRootFailures(
         ExpressionSyntax expression,
@@ -222,117 +198,6 @@ internal static class DotNetCollectionValues
         creation.Initializer.Expressions.All(initializer =>
             semanticModel.GetCollectionInitializerSymbolInfo(initializer).Symbol is IMethodSymbol method &&
             string.Equals(method.Name, "Add", StringComparison.Ordinal));
-
-    static bool ValidateDimensions(
-        ArrayCreationExpressionSyntax array,
-        SemanticModel semanticModel,
-        List<DotNetValueFailure> failures)
-    {
-        var outerRank = array.Type.RankSpecifiers.FirstOrDefault();
-        if (outerRank is null || outerRank.Sizes.Count != 1)
-        {
-            DotNetSourceValues.AddFailure(failures, new(
-                DotNetValueFailureKind.Unsupported,
-                array.Type.GetLocation(),
-                "Only one-dimensional outer arrays are supported by bounded collection extraction"));
-
-            return true;
-        }
-
-        if (outerRank.Sizes[0] is not OmittedArraySizeExpressionSyntax)
-        {
-            ValidateDimension(array, outerRank.Sizes[0], semanticModel, failures);
-        }
-
-        return false;
-    }
-
-    static void ValidateDimension(
-        ArrayCreationExpressionSyntax array,
-        ExpressionSyntax size,
-        SemanticModel semanticModel,
-        List<DotNetValueFailure> failures)
-    {
-        if (DotNetSourceValues.ConditionalExpressionWithin(size) is { } conditionalDimension)
-        {
-            DotNetSourceValues.AddFailure(failures, new(
-                DotNetValueFailureKind.Conditional,
-                conditionalDimension.GetLocation(),
-                "The array dimension depends on a condition"));
-        }
-        else if (!TryGetExactArrayLength(size, semanticModel, out var length))
-        {
-            DotNetSourceValues.AddFailure(failures, new(
-                DotNetValueFailureKind.Computed,
-                size.GetLocation(),
-                "The array dimension is not one exact non-negative constant"));
-        }
-        else if ((array.Initializer?.Expressions.Count ?? 0) != length)
-        {
-            DotNetSourceValues.AddFailure(failures, new(
-                DotNetValueFailureKind.Unsupported,
-                size.GetLocation(),
-                "The explicit array dimension does not match its authored initializer elements"));
-        }
-    }
-
-    static bool TryGetExactArrayLength(
-        ExpressionSyntax size,
-        SemanticModel semanticModel,
-        out int length)
-    {
-        length = default;
-        var operation = semanticModel.GetOperation(size);
-        var typeInfo = semanticModel.GetTypeInfo(size);
-        var dimensionType = typeInfo.ConvertedType ?? operation?.Type ?? typeInfo.Type;
-        if (!IsExactDimension(size, semanticModel, operation, dimensionType))
-        {
-            return false;
-        }
-
-        var constant = operation is { ConstantValue.HasValue: true }
-            ? operation.ConstantValue
-            : semanticModel.GetConstantValue(size);
-        return constant.HasValue && TryGetNonNegativeInt32(constant.Value, out length);
-    }
-
-    static bool IsExactDimension(
-        ExpressionSyntax size,
-        SemanticModel semanticModel,
-        IOperation? operation,
-        ITypeSymbol? dimensionType) =>
-        IsIntegralDimensionType(dimensionType) &&
-        !DotNetSourceValues.HasInvalidOperation(operation) &&
-        DotNetSourceValues.IsSupportedContextualConversion(semanticModel.GetConversion(size));
-
-    static bool IsIntegralDimensionType(ITypeSymbol? type) => type?.SpecialType is
-        SpecialType.System_SByte or
-        SpecialType.System_Byte or
-        SpecialType.System_Int16 or
-        SpecialType.System_UInt16 or
-        SpecialType.System_Int32 or
-        SpecialType.System_UInt32 or
-        SpecialType.System_Int64 or
-        SpecialType.System_UInt64 or
-        SpecialType.System_Char or
-        SpecialType.System_IntPtr or
-        SpecialType.System_UIntPtr;
-
-    static bool TryGetNonNegativeInt32(object? value, out int length)
-    {
-        var exact = value switch
-        {
-            sbyte or byte or short or ushort or int or uint or long or ulong =>
-                Convert.ToDecimal(value, CultureInfo.InvariantCulture),
-            char typed => typed,
-            IntPtr typed => typed,
-            UIntPtr typed => typed,
-            _ => (decimal?)null
-        };
-        var isLength = exact is >= 0 and <= int.MaxValue;
-        length = isLength ? (int)exact!.Value : default;
-        return isLength;
-    }
 
     static void ValidateType(
         ExpressionSyntax expression,

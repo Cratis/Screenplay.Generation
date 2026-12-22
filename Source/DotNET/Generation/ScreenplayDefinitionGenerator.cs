@@ -331,10 +331,11 @@ public sealed class ScreenplayDefinitionGenerator(
         var ruleDiagnostics = derivation.Rules.SelectMany(rule => rule.Diagnostics).ToArray();
         var inputDiagnostics = effective.Diagnostics.ExceptBy(ruleDiagnostics.Select(Structural.Diagnostic), Structural.Diagnostic);
         var graph = resolver.ResolveFacts(
-            effective.Facts.Concat(derivation.Facts.Select(record => record.Fact)),
+            effective.Facts.Where(fact => fact is not ValidatorApplicationFact).Concat(derivation.Facts.Select(record => record.Fact)),
             diagnostics.Concat(ruleDiagnostics).Concat(inputDiagnostics),
             effective.OmittedFacts,
-            effective.BlockingFacts);
+            effective.BlockingFacts,
+            derivation.Facts);
         return PlacementNormalization.Complete(graph, derivation, effective.Facts);
     }
 

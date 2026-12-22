@@ -3,7 +3,9 @@
 
 namespace Cratis.Screenplay.Generation;
 
-internal sealed class SpecificationValueAdmission(IEnumerable<ResolvedSpecificationValue> values)
+internal sealed class SpecificationValueAdmission(
+    IEnumerable<ResolvedSpecificationValue> values,
+    ICollection<GenerationDiagnostic> diagnostics)
 {
     readonly Dictionary<string, ResolvedSpecificationValue> _values = values.ToDictionary(
         value => Structural.SpecificationValueKey(value.Key),
@@ -44,8 +46,12 @@ internal sealed class SpecificationValueAdmission(IEnumerable<ResolvedSpecificat
         out AdmittedSpecificationValue? admitted)
     {
         admitted = null;
-        if (!TryResolve(key, step, visiting, out var variant) ||
-            TryAdmitChildren(variant!.Definition, step, visiting) is not { } children)
+        if (!TryResolve(key, step, visiting, out var variant) || !CanRepresent(variant!))
+        {
+            return false;
+        }
+
+        if (TryAdmitChildren(variant!.Definition, step, visiting) is not { } children)
         {
             return false;
         }
@@ -83,6 +89,27 @@ internal sealed class SpecificationValueAdmission(IEnumerable<ResolvedSpecificat
 
         resolved = variant;
         return true;
+    }
+
+    bool CanRepresent(ResolvedSpecificationValueVariant variant)
+    {
+        var definition = variant.Definition;
+        if (definition.Kind != SpecificationValueKind.Number || SpecificationNumber.TryParse(definition.Scalar, out _))
+        {
+            return true;
+        }
+
+        var key = definition.Key;
+        diagnostics.Add(new()
+        {
+            Code = GenerationDiagnosticCodes.UnsupportedSpecificationValue,
+            Severity = GenerationDiagnosticSeverity.Error,
+            Outcome = GenerationDiagnosticOutcome.Unsupported,
+            Message = $"Specification number '{string.Join('.', key.Path)}' in step '{key.Step.Index}' cannot round-trip exactly through Screenplay; the scenario was not admitted",
+            Source = LoweringSupport.FirstSource(variant.Evidence),
+            Subject = key.Step.Scenario.Scenario
+        });
+        return false;
     }
 
     List<AdmittedSpecificationValue>? TryAdmitChildren(

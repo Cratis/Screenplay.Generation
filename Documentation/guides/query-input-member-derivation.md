@@ -1,6 +1,6 @@
 # Derive query inputs from declaration surfaces
 
-On current `main`, source adapters can describe a reusable declaration's inputs without classifying that declaration as an event, command, query or concept. Generation can transfer those inputs to an exact query endpoint when an application adapter explicitly opts in. Plain `Reads` relationships do not copy members.
+Source adapters can describe a reusable declaration's inputs without classifying that declaration as an event, command, query or concept. Generation can transfer those inputs to an exact query endpoint when an application adapter explicitly opts in. Plain `Reads` relationships do not copy members.
 
 ## Contribute the proof
 
@@ -28,4 +28,4 @@ Method eligibility is selected first. Only surviving artifact usages, input-only
 
 Rule `cratis.screenplay.entry-point-input-members` version `1.0.0` operates on that fixed effective base snapshot, alongside existing derivation rules. It does not feed freshly derived members into another rule. Synthetic member IDs use the endpoint's exact identity and member name; lineage retains original intent, entry-point, execution, declaration, type, endpoint and scope evidence. Declaration-owned input facets and input-only execution observations remain provenance, never fake artifacts.
 
-`Generate(snapshot)` retains the admitted originals and derives deterministic endpoint members for resolution, lowering, printing and Screenplay compiler verification. `Generate(contributions)` uses the same selection and transfer logic. The public released baseline is unchanged; these additive contracts and rules describe current `main`.
+`Generate(snapshot)` retains the admitted originals and derives deterministic endpoint members for resolution, lowering, printing and Screenplay compiler verification. `Generate(contributions)` uses the same selection and transfer logic.

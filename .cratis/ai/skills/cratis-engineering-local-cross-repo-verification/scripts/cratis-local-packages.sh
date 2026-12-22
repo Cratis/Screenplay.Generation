@@ -26,14 +26,15 @@ Commands (COMMAND --help shows these instructions too):
     producers, one pack command per map pack row (with its --property arguments)
     and the restore, then ONE verify-pack for the whole plan, then the consumer
     overlay, its verify-assets, restore, check and clean. List producers in dependency order.
-    Nothing is printed when the plan is invalid (exit 2). Warns when a producer
-    reaches the consumer through an unnamed hop.
+    Nothing is printed to stdout when the plan is invalid (exit 2). Cyclic
+    producers cannot be packed together; list only one from the cycle and use
+    released packages for the others. Warns about unnamed hops.
   plan [--map FILE] CONSUMER PRODUCER...
     Read-only. Print the plan derived from scripts/dependency-map.tsv (or
     CRATIS_LOCAL_MAP) for repository names listed in dependency order: pack rows
     (producer, ecosystem), overlay rows (producer, upstream) and consume rows
     (the consumer's own edges). Exit 2, nothing printed: unknown or repeated name,
-    no edge, wrong order, a planned pack without ids or pack rows.
+    no edge, a producer cycle, wrong order, a planned pack without ids or pack rows.
   verify-pack STAMP --consumer CONSUMER --producer PRODUCER... [--json] [--map FILE]
     Check exactly the plan that "plan" prints for those names: every planned package
     exists in the feed at exactly STAMP (never another stamp), and each nuspec
@@ -1576,6 +1577,35 @@ map_pack_rows() { map_rows pack | awk -F'\t' -v r="$1" -v e="$2" '$2 == r && $3 
 # True when the manifest rows of uses edge "$1 uses $2" include ecosystem $3.
 map_uses() { map_edge "$1" "$2" | awk -F'\t' -v e="$3" '$1 == e { found = 1 } END { exit !found }'; }
 
+# Print one cycle in the graph of listed producers, following consumer-to-dependency edges.
+map_producer_cycle() {
+    local IFS=$'\t'
+    awk -F'\t' -v producers="$*" '
+        function visit(name, depth,    i, upstream) {
+            visited[name] = 1
+            active[name] = depth
+            path[depth] = name
+            for (i = 1; i <= count; i++) {
+                upstream = listed[i]
+                if (!((name, upstream) in edges)) continue
+                if (upstream in active) {
+                    for (i = active[upstream]; i <= depth; i++) printf "%s -> ", path[i]
+                    print upstream
+                    return 1
+                }
+                if (!(upstream in visited) && visit(upstream, depth + 1)) return 1
+            }
+            delete active[name]
+            return 0
+        }
+        $1 == "uses" { edges[$2, $3] = 1 }
+        END {
+            count = split(producers, listed, FS)
+            for (i = 1; i <= count; i++)
+                if (!(listed[i] in visited) && visit(listed[i], 1)) break
+        }' "$MAP"
+}
+
 # plan_derive OUTFILE CONSUMER PRODUCER...: the one plan every other command works from. Producers are in
 # dependency order. Rows (TSV) are written to OUTFILE only when the whole plan is valid; any problem is die (exit 2).
 # Call it directly, never inside $(...) or a pipeline, so the exit cannot be lost in a subshell.
@@ -1583,7 +1613,7 @@ map_uses() { map_edge "$1" "$2" | awk -F'\t' -v e="$3" '$1 == e { found = 1 } EN
 #   overlay <producer> <upstream>    producer consumes an earlier-named upstream through NuGet
 #   consume <producer> <eco> <path>  the consumer's own edge (eco nuget|npm|image) and its manifest
 plan_derive() {
-    local out=$1 consumer=$2 i j eco name edge manifests
+    local out=$1 consumer=$2 i j eco name edge manifests cycle
     shift 2
     [ $# -ge 1 ] || die 'a plan needs a consumer and at least one producer'
     local names=("$consumer" "$@")
@@ -1594,6 +1624,8 @@ plan_derive() {
             [ "${names[$i]}" != "${names[$j]}" ] || die "repository named twice (a consumer cannot also be a producer): ${names[$i]}"
         done
     done
+    cycle=$(map_producer_cycle "$@") || die 'cannot check the dependency map for producer cycles'
+    [ -z "$cycle" ] || die "dependency cycle: $cycle; these producers are unsupported together. Run 'closure CONSUMER=PATH PRODUCER=PATH' with only one of them, follow the printed commands, and use released packages for the others."
     for ((i=1; i<${#names[@]}; i++)); do
         for ((j=i+1; j<${#names[@]}; j++)); do
             [ -z "$(map_edge "${names[$i]}" "${names[$j]}")" ] || die "order: ${names[$i]} uses ${names[$j]}; list ${names[$j]} first"
@@ -2468,6 +2500,7 @@ self_test_nuget_overlay() {
 self_test() {
     [ $# -eq 0 ] || die '--self-test takes no arguments'
     local root home repo feed version output status passed=0 skipped=0 test_key arg map system_path
+    local fixture_state=.fixture-state
     # Fixtures use the physical path (macOS TMPDIR is /var -> /private/var) because the helper
     # reports repositories by their git toplevel; symlinked feeds have their own test below.
     scratch; root=$(cd -P "$TMP" && pwd -P)/self-test; mkdir -p "$root/home" "$root/repo"
@@ -3225,7 +3258,7 @@ self_test_live_clean() {
 
 # C fixtures: the printed closure is one plan, in order, and every line is valid shell.
 self_test_closure() {
-    local name line a b c p last first fa fl fm
+    local name line a b c p last first fa fl fm upstream downstream
     for name in App Lib Mid; do
         mkdir -p "$root/fx-$name"; git -C "$root/fx-$name" init -q
         git -C "$root/fx-$name" config user.email test@example.invalid; git -C "$root/fx-$name" config user.name 'Local package self-test'
@@ -3257,8 +3290,16 @@ self_test_closure() {
     bash -n "$root/closure.out" || failed 'self-test: C2 real closure is valid shell'
     p=$(grep 'pack-nuget' "$root/closure.out" | grep -o -- '--property' | wc -l | tr -d ' ')
     [ "$p" -eq 3 ] || failed "self-test: C2 Chronicle carries 3 --property flags (got $p)"
-    expect_status 2 'C3 closure for an unplannable pair prints nothing' st closure Stage="$root/fx-App" Screenplay="$root/fx-Lib"
+    expect_status 2 'C3 closure for an unplannable pair prints nothing' fxm closure NugetApp="$fa" NpmOnly="$fl"
     [ ! -s "$root/output" ] || failed 'self-test: C3 stdout must be empty'
+    expect_status 2 'closure rejects reversed acyclic producers' fxm closure App="$fa" Mid="$fm" Lib="$fl"
+    { [ ! -s "$root/output" ] && has 'ERROR: order:' "$root/stderr"; } || failed 'self-test: acyclic order diagnostic'
+    for upstream in Arc Chronicle; do
+        if [ "$upstream" = Arc ]; then downstream=Chronicle; else downstream=Arc; fi
+        expect_status 2 "closure rejects the producer cycle with $upstream first" st closure Stage="$fa" "$upstream=$fl" "$downstream=$fm"
+        [ ! -s "$root/output" ] || failed 'self-test: cyclic closure printed commands'
+        grep -Eq 'dependency cycle: (Arc -> Chronicle -> Arc|Chronicle -> Arc -> Chronicle);' "$root/stderr" || failed 'self-test: producer cycle diagnostic'
+    done
     expect_status 0 'closure --train' st closure --train Studio="$root/fx-App" Chronicle="$root/fx-Lib"
     has 'stamp --train' "$root/output" || failed 'self-test: closure --train prints a train stamp'
     passed=$((passed + 3))
@@ -3463,6 +3504,9 @@ self_test_matrix() {
         tsv pack Extra nuget Extra.slnx
         tsv ids Extra nuget Cratis.Extra
         tsv pack Nod nuget Nod.slnx
+        tsv pack NpmOnly nuget NpmOnly.slnx
+        tsv ids NpmOnly npm @cratis/npm-only
+        tsv uses NugetApp NpmOnly nuget Directory.Packages.props
         tsv uses Mid Lib nuget Directory.Packages.props
         tsv uses App Mid nuget Directory.Packages.props
         tsv uses App Lib nuget Directory.Packages.props
@@ -3481,13 +3525,15 @@ self_test_matrix() {
     cmp -s "$root/output" "$root/p1.expected" || failed 'self-test: P1 plan rows differ from the expected plan'
     has 'Lib -> Orl -> App' "$root/stderr" || { cat "$root/stderr" >&2; failed 'self-test: P1 unnamed-hop warning'; }
     if has 'WARNING' "$root/output"; then failed 'self-test: P1 warning must stay on stderr'; fi
-    # P2/P3: the real map. An NuGet-only edge plans only the NuGet ecosystem of a dual-ecosystem producer;
-    # npm-only ids on a NuGet edge cannot be planned. P3 must move to the fixture map if Screenplay ships NuGet ids.
+    # P2: a NuGet-only edge plans only the NuGet ecosystem of a dual-ecosystem producer.
     st plan Stage Arc > "$root/output" 2> "$root/stderr" || failed 'self-test: P2 real plan'
     { [ "$(grep -c '^pack' "$root/output")" -eq 1 ] && has "$(tsv pack Arc nuget)" "$root/output"; } || failed 'self-test: P2 plans exactly pack Arc nuget'
-    status=0; st plan Stage Screenplay > "$root/output" 2> "$root/stderr" || status=$?
-    { [ "$status" -eq 2 ] && [ ! -s "$root/output" ] && has 'Screenplay (nuget)' "$root/stderr"; } || failed 'self-test: P3 npm-only ids on a NuGet edge'
-    passed=$((passed + 3))
+    # P3: npm-only ids on a NuGet edge cannot be planned.
+    status=0; fxm plan NugetApp NpmOnly > "$root/output" 2> "$root/stderr" || status=$?
+    { [ "$status" -eq 2 ] && [ ! -s "$root/output" ] && has 'NpmOnly (nuget)' "$root/stderr"; } || failed 'self-test: P3 npm-only ids on a NuGet edge'
+    st plan Stage Screenplay > "$root/output" 2> "$root/stderr" || failed 'self-test: real plan Stage <- Screenplay'
+    grep -Fxq "$(tsv pack Screenplay nuget)" "$root/output" || failed 'self-test: Stage plan packs Screenplay NuGet'
+    passed=$((passed + 4))
     # P4-P7: invalid inputs exit 2 with nothing on stdout (unknown, repeated, consumer as producer, wrong order, no edge, no ids, no producer).
     local bad
     for bad in 'App Nope' 'App Lib Lib' 'App Lib App' 'App Mid Lib' 'Mid Extra' 'App Nod' 'App'; do
@@ -3522,20 +3568,21 @@ self_test_matrix() {
 self_test_symlink_feed() {
     local physical=$root/feed-physical-parent alias=$root/feed-symlink-parent
     local sr=$root/feed-symlink-repo sv=1.2.3-local.202610240544.gabcdef0
+    local session_dir=$sr/$fixture_state/local-packages
     mkdir -p "$physical" "$sr"
     ln -s "$physical" "$alias"
     git -C "$sr" init -q
-    printf '.ai-work/\n' > "$sr/.gitignore"
+    printf '%s/\n' "$fixture_state" > "$sr/.gitignore"
     printf '<Project><ItemGroup><PackageVersion Include="Cratis.Symlink" Version="1.2.3"/></ItemGroup></Project>\n' > "$sr/Directory.Packages.props"
     git -C "$sr" add .gitignore Directory.Packages.props
     git -C "$sr" -c user.email=test@example.invalid -c user.name='Symlink feed fixture' commit -qm initial
-    slf() { env -i HOME="$home" PATH="$system_path" TMPDIR="$TMP" CRATIS_LOCAL_FEED="$alias/missing/feed" CRATIS_LOCAL_SESSION_DIR="$sr/.ai-work/local-packages" /bin/bash "$SELF" "$@"; }
+    slf() { env -i HOME="$home" PATH="$system_path" TMPDIR="$TMP" CRATIS_LOCAL_FEED="$alias/missing/feed" CRATIS_LOCAL_SESSION_DIR="$session_dir" /bin/bash "$SELF" "$@"; }
     expect_status 0 'symlink feed resolution does not create a missing feed' slf check "$sr"
     [ ! -e "$physical/missing" ] || failed 'symlink feed resolution created directories'
     mkdir -p "$physical/missing/feed/nuget"
     : > "$physical/missing/feed/nuget/Cratis.Symlink.$sv.nupkg"
     expect_status 0 'legacy use-nuget under symlinked feed parent' slf use-nuget "$sr" "$sv" Cratis.Symlink
-    has "$physical/missing/feed/nuget" "$sr/.ai-work/local-packages/env" || failed 'legacy feed path was not resolved physically'
+    has "$physical/missing/feed/nuget" "$session_dir/env" || failed 'legacy feed path was not resolved physically'
     expect_status 0 'legacy restore under symlinked feed parent' slf restore "$sr"
     has '0 leaks' "$root/output" || failed 'symlink feed restore leaked a local pin'
     expect_status 0 'legacy clean under symlinked feed parent' slf clean --stamp "$sv" --apply
@@ -3546,6 +3593,7 @@ self_test_symlink_feed() {
 # Composition fixtures are isolated, SDK-native and never restore/build a producer.
 self_test_composition() {
     local cf=$root/composition-parent/feed cr=$root/composition-repo cm=$root/composition.tsv
+    local session_dir=$cr/$fixture_state/local-packages
     local a=22.138.1-local.202610240544.gd1ad215 b=0.2.2-local.202610240544.g91916a3 c=0.1.18-local.202610240544.g524bdce
     local boundary kind base=$root/composition-prior cpkg=$root/composition-package
     if ! command -v node >/dev/null 2>&1 || ! command -v dotnet >/dev/null 2>&1 || ! command -v zip >/dev/null 2>&1 || ! command -v unzip >/dev/null 2>&1; then
@@ -3556,7 +3604,7 @@ self_test_composition() {
     mkdir -p "$cf/nuget" "$cr" "$cpkg"
     : > "$root/.composition-fixture"
     git -C "$cr" init -q
-    printf '.ai-work/\nobj/\n' > "$cr/.gitignore"
+    printf '%s/\nobj/\n' "$fixture_state" > "$cr/.gitignore"
     printf '<Project><PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup><ItemGroup><PackageVersion Include="Cratis.Keep" Version="1.2.3"/></ItemGroup></Project>\n' > "$cr/Directory.Packages.props"
     mkdir -p "$cr/nested"
     printf '<Project><PropertyGroup><ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally></PropertyGroup></Project>\n' > "$cr/nested/Directory.Packages.props"
@@ -3566,7 +3614,7 @@ self_test_composition() {
     git -C "$cr" -c user.email=test@example.invalid -c user.name='Composition fixture' commit -qm initial
     cp "$cr/Directory.Packages.props" "$root/composition-original.props"
     printf 'producer\tChronicle\t%s\t%s\nproducer\tScreenplay\t%s\t%s\nproducer\tStage\t%s\t%s\npackage\tChronicle\tCratis.Chronicle.InProcess\npackage\tScreenplay\tCratis.Screenplay\npackage\tStage\tCratis.Stage\n' "$a" "$cr" "$b" "$cr" "$c" "$cr" > "$cm"
-    cst() { env -i HOME="$home" PATH="$PATH" TMPDIR="$TMP" DOTNET_CLI_HOME="$home" DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1 PI_PHASE_ORIGINAL_PATH="${PI_PHASE_ORIGINAL_PATH:-}" PI_PHASE_SHIM_DIR="${PI_PHASE_SHIM_DIR:-}" PI_PHASE_MSBUILD_MAX_CPU="${PI_PHASE_MSBUILD_MAX_CPU:-1}" CRATIS_LOCAL_FEED="$cf" CRATIS_LOCAL_SESSION_DIR="$cr/.ai-work/local-packages" CRATIS_LOCAL_COMPOSITION_TEST_ROOT="$root" CRATIS_LOCAL_COMPOSITION_FAIL="${composition_fail:-}" CRATIS_LOCAL_COMPOSITION_INTERRUPT="${composition_interrupt:-}" /bin/bash "$SELF" "$@"; }
+    cst() { env -i HOME="$home" PATH="$PATH" TMPDIR="$TMP" DOTNET_CLI_HOME="$home" DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1 PI_PHASE_ORIGINAL_PATH="${PI_PHASE_ORIGINAL_PATH:-}" PI_PHASE_SHIM_DIR="${PI_PHASE_SHIM_DIR:-}" PI_PHASE_MSBUILD_MAX_CPU="${PI_PHASE_MSBUILD_MAX_CPU:-1}" CRATIS_LOCAL_FEED="$cf" CRATIS_LOCAL_SESSION_DIR="$session_dir" CRATIS_LOCAL_COMPOSITION_TEST_ROOT="$root" CRATIS_LOCAL_COMPOSITION_FAIL="${composition_fail:-}" CRATIS_LOCAL_COMPOSITION_INTERRUPT="${composition_interrupt:-}" /bin/bash "$SELF" "$@"; }
     cmpkg() {
         local id=$1 ver=$2 dependencies=${3:-} xmlfile=$cpkg/$1.nuspec
         printf '<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata><id>%s</id><version>%s</version><dependencies>%s</dependencies></metadata></package>' "$id" "$ver" "$dependencies" > "$xmlfile"
@@ -3691,7 +3739,7 @@ for (const stamp of stamps) {
 NODE
     }
     expect_status 0 'registry composition consumer' composition_registry
-    output=$cr/.ai-work/local-packages/composition
+    output=$session_dir/composition
     grep -Fq 'CentralPackageTransitivePinningEnabled>true' "$output/Directory.Packages.props" || failed 'composition pin property'
     self_test_nuget_overlay "$output" Cratis.Stage "$c"
     passed=$((passed + 8))
@@ -3735,12 +3783,12 @@ NODE
     expect_status 0 'private-cache composition' cst use-nuget "$cr" --composition "$cm" --private-cache
     composition_cache=$(git -C "$cr" rev-parse --absolute-git-dir)/cratis-local-nuget
     env -i PATH=/usr/bin:/bin /bin/bash -c "source \"\$1\"; [ \"\$NUGET_PACKAGES\" = \"\$2\" ]" _ "$output/env" "$composition_cache" || failed 'private-cache composition env export'
-    [ "$(cat "$cr/.ai-work/local-packages/nuget-cache")" = "$composition_cache" ] && [ "$(cat "$composition_cache/.cratis-local-cache")" = "$cr" ] || failed 'private-cache composition marker'
+    [ "$(cat "$session_dir/nuget-cache")" = "$composition_cache" ] && [ "$(cat "$composition_cache/.cratis-local-cache")" = "$cr" ] || failed 'private-cache composition marker'
     expect_status 2 'private-cache composition live kept' cst clean "$cr" --private-cache --apply
     expect_status 0 'private-cache composition restore' cst restore "$cr"
     [ -d "$composition_cache" ] || failed 'private-cache composition restore removed cache'
     expect_status 0 'private-cache composition removal' cst clean "$cr" --private-cache --apply
-    [ ! -e "$composition_cache" ] && [ ! -e "$cr/.ai-work/local-packages/nuget-cache" ] || failed 'private-cache composition removal left cache registration'
+    [ ! -e "$composition_cache" ] && [ ! -e "$session_dir/nuget-cache" ] || failed 'private-cache composition removal left cache registration'
     cf=$composition_feed
     [ -f "$cf/nuget/Cratis.Chronicle.InProcess.$a.nupkg" ] && [ -f "$cf/nuget/Cratis.Screenplay.$b.nupkg" ] && [ -f "$cf/nuget/Cratis.Stage.$c.nupkg" ] || failed 'private-cache composition cleanup removed recovery feed packages'
     # Every live mutation boundary is exercised both as an ordinary failure and
@@ -3794,9 +3842,9 @@ NODE
     mkdir -p "$cf/.composition-lock"; printf '%s\n' "$$" > "$cf/.composition-lock/owner"
     expect_status 2 'composition concurrent activation lock' cst use-nuget "$cr" --composition "$cm"
     rm "$cf/.composition-lock/owner"; rmdir "$cf/.composition-lock"
-    mkdir -p "$cr/.ai-work/local-packages/npm-backup"; printf 'unrelated npm backup\n' > "$cr/.ai-work/local-packages/npm-backup/package.json"
+    mkdir -p "$session_dir/npm-backup"; printf 'unrelated npm backup\n' > "$session_dir/npm-backup/package.json"
     expect_status 2 'composition preserves incompatible npm backup' cst use-nuget "$cr" --composition "$cm"
-    grep -Fq 'unrelated npm backup' "$cr/.ai-work/local-packages/npm-backup/package.json" || failed 'composition npm backup drift'
+    grep -Fq 'unrelated npm backup' "$session_dir/npm-backup/package.json" || failed 'composition npm backup drift'
     passed=$((passed + 1))
 }
 

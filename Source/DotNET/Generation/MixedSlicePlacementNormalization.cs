@@ -39,7 +39,7 @@ static class MixedSlicePlacementNormalization
         var opted = originalGroups.SelectMany(group => group).Where(entry => entry.Fallback is not null).Select(entry => entry.Resolved.Artifact).ToHashSet();
         entries = [.. entries.Select(entry => opted.Contains(entry.Resolved.Artifact) ? entry with { AfterArtifact = entry.Final with { Slice = entry.Fallback!.Slice ?? entry.Final.Slice }, Final = entry.Final with { Slice = entry.Fallback!.Slice ?? entry.Final.Slice } } : entry)];
         var secondGroups = MixedGroups(entries);
-        var stillMixed = secondGroups.SelectMany(group => group).Where(entry => entry.Fallback is not null).Select(entry => entry.Resolved.Artifact).ToHashSet();
+        var stillMixed = secondGroups.SelectMany(group => group).Select(entry => entry.Resolved.Artifact).Where(opted.Contains).ToHashSet();
         entries = [.. entries.Select(entry => stillMixed.Contains(entry.Resolved.Artifact) ? entry with { Final = entry.Final with { Slice = entry.Final.Slice + KindToken(entry.Final.SliceKind) } } : entry)];
         var changed = entries.Where(entry => Structural.Placement(entry.Original) != Structural.Placement(entry.Final)).ToDictionary(entry => entry.Resolved.Artifact);
         var groups = originalGroups.Concat(secondGroups).ToArray();

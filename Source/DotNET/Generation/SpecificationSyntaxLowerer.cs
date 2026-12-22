@@ -155,21 +155,26 @@ internal static class SpecificationSyntaxLowerer
                 Add(definition, artifactName, [.. step.Values.Select(SpecificationValueSyntaxLowerer.Mapping)]);
         }
 
+        static LiteralExpressionSyntax? EventSource(SpecificationStepDefinition definition) =>
+            definition.EventSource is { } source
+                ? new(SpecificationEventSourceBinding.LiteralValue(source), _generated)
+                : null;
+
         bool Add(SpecificationStepDefinition definition, string? artifactName, PropertyMappingSyntax[] mappings)
         {
             switch (definition.Phase, definition.Kind)
             {
                 case (SpecificationStepPhase.Given, SpecificationStepKind.Event):
-                    GivenEvents.Add(new(artifactName!, mappings, _generated));
+                    GivenEvents.Add(new SpecificationEventSyntax(artifactName!, mappings, _generated) { For = EventSource(definition) });
                     return true;
                 case (SpecificationStepPhase.Given, SpecificationStepKind.ReadModel):
                     GivenReadModels.Add(new(artifactName!, mappings, _generated));
                     return true;
                 case (SpecificationStepPhase.When, SpecificationStepKind.Command):
-                    When = new(artifactName!, mappings, _generated);
+                    When = new SpecificationCommandSyntax(artifactName!, mappings, _generated) { For = EventSource(definition) };
                     return true;
                 case (SpecificationStepPhase.Then, SpecificationStepKind.Event):
-                    ThenEvents.Add(new(artifactName!, mappings, _generated));
+                    ThenEvents.Add(new SpecificationEventSyntax(artifactName!, mappings, _generated) { For = EventSource(definition) });
                     return true;
                 case (SpecificationStepPhase.Then, SpecificationStepKind.ReadModel):
                     ThenReadModels.Add(new(artifactName!, mappings, _generated));
