@@ -53,7 +53,7 @@ static class DotNetEnumNameConflicts
         .Select(property => property.Type)
         .Where(type => type.TargetArtifactKind is not (null or ArtifactKind.Concept) || type.Subject is null || !concepts.Contains(type.Subject))
         .Select(type => type.Name)
-        .Concat(facts.OfType<ArtifactMemberTypeUseFact>().Select(fact => fact.Definition.Type)
+        .Concat(facts.OfType<ArtifactMemberTypeUseFact>().Where(DotNetMemberTypeUses.NamesElementType).Select(fact => fact.Definition.Type)
             .Where(type => type.ObservedTypeSubject is null || !concepts.Contains(type.ObservedTypeSubject))
             .Select(type => type.Name))
         .Where(name => !_primitiveNames.Contains(name));
