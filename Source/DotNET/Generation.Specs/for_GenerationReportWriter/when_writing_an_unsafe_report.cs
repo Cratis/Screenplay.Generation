@@ -56,6 +56,8 @@ public class when_writing_an_unsafe_report : given.a_report
     [InlineData("unknown-member", GenerationDiagnosticCodes.UnclassifiedReportValue)]
     [InlineData("unclassified-array", GenerationDiagnosticCodes.UnclassifiedReportValue)]
     [InlineData("missing-semantic", GenerationDiagnosticCodes.UnclassifiedReportValue)]
+    [InlineData("dangling-meaning-link", GenerationDiagnosticCodes.UnresolvedReportLink)]
+    [InlineData("meaning-link-on-report-only", GenerationDiagnosticCodes.UnclassifiedReportValue)]
     void should_refuse_with_the_expected_code(string fixture, string code) =>
         (_exceptions[fixture]?.Message.Contains(code, StringComparison.Ordinal) ?? false).ShouldBeTrue();
 
@@ -90,6 +92,14 @@ public class when_writing_an_unsafe_report : given.a_report
         cases["unknown-member"] = WithMeaning(concept with { Definition = SetMember(concept, "file", Text("Email.cs")) });
         cases["unclassified-array"] = WithMeaning(concept with { Definition = SetMember(concept, "type", ItemsOf([])) });
         cases["missing-semantic"] = Create() with { Meaning = [concept] };
+        cases["dangling-meaning-link"] = WithLink(concept, "concept:Missing", GenerationReportDisposition.Represented);
+        cases["meaning-link-on-report-only"] = WithLink(concept, concept.Id, GenerationReportDisposition.ReportOnly);
+    }
+
+    static GenerationReport WithLink(GenerationReportMeaning entry, string link, GenerationReportDisposition disposition)
+    {
+        var report = WithMeaning(entry);
+        return report with { Facts = [report.Facts[0] with { Meaning = link, Disposition = disposition }, .. report.Facts.Skip(1)] };
     }
 
     static GenerationReportObjectValue SetMember(GenerationReportMeaning entry, string name, GenerationReportValue value) =>

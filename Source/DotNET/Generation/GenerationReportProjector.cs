@@ -29,11 +29,12 @@ static class GenerationReportProjector
         var adapterRun = run.Definition.AdapterRun!;
         var derivation = adapterRun.Derivation!;
         var refusals = ImmutableArray.CreateBuilder<GenerationDiagnostic>();
-        var facts = Roster(adapterRun, derivation, refusals);
-        var observations = Observations(run, adapterRun, derivation, facts);
-        var (meaning, _, hasInvalidIdentifier) = run.IsVerified
+        var (meaning, ids, hasInvalidIdentifier) = run.IsVerified
             ? GenerationReportMeaningProjector.Project(run.Definition.Application)
             : ([], new Dictionary<object, string>(), false);
+        var facts = Roster(adapterRun, derivation, new(run, ids), refusals);
+        var observations = Observations(run, adapterRun, derivation, facts);
+        RequireExplainedPartialLowering(adapterRun, derivation, observations, refusals);
         if (hasInvalidIdentifier)
         {
             refusals.Add(GenerationReportValidator.Refusal(GenerationDiagnosticCodes.UnsafeReportValue, "meaning.id"));
@@ -81,6 +82,7 @@ static class GenerationReportProjector
     static ImmutableArray<GenerationReportFact> Roster(
         AdapterRunSnapshot run,
         GenerationDerivationSnapshot derivation,
+        GenerationReportMeaningLinks links,
         ImmutableArray<GenerationDiagnostic>.Builder refusals)
     {
         var contributors = run.Adapters
@@ -91,9 +93,24 @@ static class GenerationReportProjector
             .ToLookup(entry => entry.Value, entry => entry.Identity, StringComparer.Ordinal);
         return
         [
-            .. run.Facts.Select(record => Fact(record, DirectProducer(record.Fact, contributors[record.Fact.Id.Value], refusals), GenerationReportFactOrigin.Direct, refusals)),
-            .. derivation.Facts.Select(record => Fact(record, new() { Rule = Identity(record.Lineage!.Producer) }, GenerationReportFactOrigin.Derived, refusals))
+            .. run.Facts.Select(record => Fact(record, DirectProducer(record.Fact, contributors[record.Fact.Id.Value], refusals), GenerationReportFactOrigin.Direct, links, refusals)),
+            .. derivation.Facts.Select(record => Fact(record, new() { Rule = Identity(record.Lineage!.Producer) }, GenerationReportFactOrigin.Derived, links, refusals))
         ];
+    }
+
+    static void RequireExplainedPartialLowering(
+        AdapterRunSnapshot run,
+        GenerationDerivationSnapshot derivation,
+        ImmutableArray<GenerationReportObservation> observations,
+        ImmutableArray<GenerationDiagnostic>.Builder refusals)
+    {
+        var explained = observations
+            .Where(observation => observation.Outcome == GenerationDiagnosticOutcome.Unsupported)
+            .SelectMany(observation => observation.Facts)
+            .ToHashSet(StringComparer.Ordinal);
+        refusals.AddRange(run.Facts.Concat(derivation.Facts)
+            .Where(record => record.Disposition == GenerationFactDisposition.PartiallyLowered && !explained.Contains(record.Fact.Id.Value))
+            .Select(record => GenerationReportValidator.Refusal(GenerationDiagnosticCodes.UnresolvedReportLink, "facts.disposition", record.Fact.Id.Value)));
     }
 
     static GenerationReportProducerReference DirectProducer(
@@ -116,6 +133,7 @@ static class GenerationReportProjector
         GenerationFactRecord record,
         GenerationReportProducerReference producer,
         GenerationReportFactOrigin origin,
+        GenerationReportMeaningLinks links,
         ImmutableArray<GenerationDiagnostic>.Builder refusals)
     {
         var fact = record.Fact;
@@ -125,9 +143,16 @@ static class GenerationReportProjector
             refusals.Add(GenerationReportValidator.Refusal(GenerationDiagnosticCodes.UnclassifiedReportValue, "facts.family", fact.Id.Value));
         }
 
+        var meaning = links.For(record);
+        if (meaning.Length > 1)
+        {
+            refusals.Add(GenerationReportValidator.Refusal(GenerationDiagnosticCodes.DuplicateReportIdentity, "facts.meaning", fact.Id.Value));
+        }
+
         return new()
         {
             Id = fact.Id.Value,
+            Meaning = meaning.FirstOrDefault(),
             Subject = fact.Subject.Value,
             Family = family?.Family ?? "unknown",
             Purpose = family?.Purpose ?? GenerationReportPurpose.Uncertain,

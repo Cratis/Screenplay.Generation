@@ -171,6 +171,9 @@ public sealed record GenerationReportFact
 
     /// <summary>Gets the portable relative files that realize the fact.</summary>
     public ImmutableArray<string> RealizationFiles { get; init; } = [];
+
+    /// <summary>Gets the identity of the meaning entry representing the fact, or null when it links to none.</summary>
+    public string? Meaning { get; init; }
 }
 
 /// <summary>Describes the lineage of an observation associated with a derivation.</summary>

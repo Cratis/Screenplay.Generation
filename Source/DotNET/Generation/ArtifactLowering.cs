@@ -37,6 +37,7 @@ internal static class ArtifactLowering
             .ToArray();
         MarkLowered(
             context,
+            definition,
             [.. loweredProductionRelationships.Select(_ => _.Relationship), .. loweredReadRelationships.Select(_ => _.Relationship)]);
 
         var handler = (produces.Length == 0 || hasImperativeProduction) && definition.File is not null
@@ -44,7 +45,11 @@ internal static class ArtifactLowering
             : null;
         if (handler is not null)
         {
-            MarkLowered(context, imperativeProductionRelationships);
+            // An imperative production is represented by the handler, so it links to no declaration.
+            foreach (var relationship in imperativeProductionRelationships)
+            {
+                context.Sink.Coverage.Lowered(GenerationFactSemanticKey.Relationship(relationship));
+            }
         }
 
         return new(
@@ -78,7 +83,7 @@ internal static class ArtifactLowering
             .Select(_ => new QueryParameterSyntax(_.Name, BuildType(_.Type, context), Generated))
             .ToArray();
         var relationship = returns[0];
-        context.Sink.Coverage.Lowered(GenerationFactSemanticKey.Relationship(relationship));
+        context.Sink.Coverage.Lowered(GenerationFactSemanticKey.Relationship(relationship), GenerationFactSemanticKey.Artifact(definition));
 
         return new(
             definition.Name,
@@ -136,7 +141,7 @@ internal static class ArtifactLowering
             return null;
         }
 
-        MarkLowered(context, [builds[0], .. loweredConsumes]);
+        MarkLowered(context, definition, [builds[0], .. loweredConsumes]);
 
         return new(definition.Name, readModel, rules, Generated, definition.Description);
     }
@@ -165,11 +170,12 @@ internal static class ArtifactLowering
             },
             GenerationFactSemanticKey.Artifact(definition));
 
-    static void MarkLowered(LoweringContext context, IEnumerable<RelationshipDefinition> relationships)
+    static void MarkLowered(LoweringContext context, ArtifactDefinition owner, IEnumerable<RelationshipDefinition> relationships)
     {
+        var declaration = GenerationFactSemanticKey.Artifact(owner);
         foreach (var relationship in relationships)
         {
-            context.Sink.Coverage.Lowered(GenerationFactSemanticKey.Relationship(relationship));
+            context.Sink.Coverage.Lowered(GenerationFactSemanticKey.Relationship(relationship), declaration);
         }
     }
 }

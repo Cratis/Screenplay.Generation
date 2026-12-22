@@ -3,7 +3,7 @@ title: Realization and provenance report (design proposal)
 description: Proposed wire schema, canonical serialization, fingerprints and compatibility policy for the deterministic realization report tracked in Screenplay.Generation#24.
 ---
 
-The realization and provenance report (slice 1) and represented meaning and its fingerprint (slice 2a) are implemented. The current preview schema version is `0.2`. Fact-to-meaning links and their disposition invariant (slice 2b), and the JSON Schema and conformance vectors needed for `1.0` (slice 3), are still proposed.
+The realization and provenance report (slice 1), represented meaning and its fingerprint (slice 2a), and fact-to-meaning links with their disposition invariant (slice 2b) are implemented. The current preview schema version is `0.3`. The JSON Schema and conformance vectors needed for `1.0` (slice 3), are still proposed.
 
 ## Purpose and non-goals
 
@@ -160,7 +160,7 @@ Optional members are omitted when they are absent. Collections are always presen
   - `inputs` is present for derived facts only. It holds the `GenerationFactLineage.Inputs`, which are resolved by `FactId`.
   - `lineageEvidence` is present for derived facts only. It holds every `GenerationFactLineage.Evidence` item, projected like `evidence`. It is copied, not recomputed from the inputs, because lineage evidence can include evidence that no input fact carries as its own `Evidence`. For example, `MixedSlicePlacementNormalization` adds `ArtifactPlacementFact.MixedSliceFallback.Evidence`.
   - `realizationFiles` holds portable relative paths taken from `File` or `ImplementationFile`.
-  - `meaning` is optional and holds the id of the meaning entry the fact is lowered into.
+  - `meaning` is optional and holds the id of the meaning entry the fact is lowered into. Only a `represented` fact in a verified run has it. It is absent for every other disposition, when the meaning is omitted, and for an imperative production, which is represented by the handler and has no meaning entry (decision 11). The writer refuses a link that targets no meaning entry (`GEN0107`) or sits on a fact that is not `represented` (`GEN0108`). Projection also refuses a fact that resolves to two entries (`GEN0106`).
 - **observation** has these members:
   - `id` is the lowercase hex SHA-256 of the observation's own canonical bytes without `id`. Because those bytes include `producer`, failures from different producers keep different ids.
   - `producer` records where the diagnostic was raised. It is one of the following:
@@ -199,7 +199,7 @@ Optional members are omitted when they are absent. Collections are always presen
   - Whether a declaration is realized by a file is a realization fact, not meaning. Imperative production that is lowered only through the handler therefore shows up as facts with disposition `represented` and no meaning link. Decision 11 keeps it out of meaning rather than adding a file-free `imperative: true` flag. Meaning entries never contain a `SubjectId`, `FactId`, adapter, file or evidence.
   - Every array inside `definition` is declared either ordered or set-like (see the next section). The writer refuses an array that the schema does not classify. The field list is below.
   - A verified report includes `meaning` (possibly empty) and `fingerprints.semantic`. If the generated document does not compile or its round trip is unstable, both members are omitted; the report still includes the verification observations. A verification warning alone does not omit either member.
-  - Linking a fact to a meaning entry is proposed for slice 2b.
+  - Facts link to entries through their `meaning` member. A partially lowered fact must also be listed by an observation with outcome `unsupported`; otherwise projection refuses it (`GEN0107`, `facts.disposition`).
 
 | Kind | `definition` members |
 | --- | --- |
@@ -377,6 +377,7 @@ The recommended policy has these parts:
 - **Schema identity.** Readers check `schema` first. `schemaVersion` has the form `"<major>.<minor>"`.
 - **Minor (additive) changes.** These include a new optional member, a new collection, a new enum value, a new fingerprint kind, or a new entry in the classification table for a code that was not classified before. Any change that alters canonical bytes for the same input needs at least a minor bump.
 - **Major (breaking) changes.** These include removing or renaming a member, changing a member's type or meaning, making an optional member required, removing an enum value, reclassifying an existing value, changing a sort key, the encoding, or how an identity or `id` is derived, and changing which entries a section contains. Wire enum values are camel-cased C# enum member names, so renaming an enum member is a breaking wire change.
+- **Preview changes.** `0.3` adds the optional fact member `meaning`, so realization fingerprints move once for existing input. Semantic fingerprints do not. The content suffix on colliding meaning ids is additive, because every id that `0.2` could emit is unchanged.
 - **Readers.** A reader rejects an unknown `schema` or an unknown major version. It accepts a higher minor version, ignores unknown members, and keeps unknown members when it re-emits an envelope (the CLI keeps unknown fragments). Every enum is open on read: an unknown value is kept as an opaque string and treated as `uncertain` or `unresolved` for decisions, never as `represented` or as a confirmed `eventModelGap`.
 - **Writers.** A Generation release writes exactly one schema version. It never emits `unknown` for a dimension. It refuses instead.
 - **Deprecation.** A deprecated member is still written, and documented as deprecated, until the next major version. Removing it is a major change.

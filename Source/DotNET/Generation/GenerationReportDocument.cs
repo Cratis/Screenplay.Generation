@@ -144,6 +144,7 @@ static class GenerationReportDocumentMapping
         ("origin", EnumValue(fact.Origin)),
         ("purpose", EnumValue(fact.Purpose)),
         ("disposition", EnumValue(fact.Disposition)),
+        ("meaning", fact.Meaning is { } meaning ? StringLiteral(meaning) : null),
         ("producer", Producer(fact.Producer)),
         ("evidence", Evidence(fact.Evidence)),
         ("inputs", fact.Origin == GenerationReportFactOrigin.Derived ? Array(fact.Inputs, StringLiteral) : null),

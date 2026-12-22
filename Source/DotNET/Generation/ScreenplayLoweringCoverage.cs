@@ -73,6 +73,13 @@ internal sealed record ScreenplayLoweringCoverage
 
     public ImmutableDictionary<string, ImmutableArray<GenerationDiagnostic>> Diagnostics { get; init; } =
         ImmutableDictionary<string, ImmutableArray<GenerationDiagnostic>>.Empty.WithComparers(StringComparer.Ordinal);
+
+    /// <summary>Gets the keys of the declarations each lowered key contributed to.</summary>
+    public ImmutableDictionary<string, ImmutableArray<string>> Declarations { get; init; } =
+        ImmutableDictionary<string, ImmutableArray<string>>.Empty.WithComparers(StringComparer.Ordinal);
+
+    /// <summary>Gets the syntax node emitted for each declaration key.</summary>
+    public ImmutableDictionary<string, object> Syntax { get; init; } = ImmutableDictionary<string, object>.Empty.WithComparers(StringComparer.Ordinal);
 }
 
 internal sealed class ScreenplayLoweringCoverageBuilder
@@ -80,10 +87,26 @@ internal sealed class ScreenplayLoweringCoverageBuilder
     readonly Dictionary<string, List<GenerationDiagnostic>> _diagnostics = [with(StringComparer.Ordinal)];
     readonly HashSet<string> _lowered = [with(StringComparer.Ordinal)];
     readonly HashSet<string> _conflicted = [with(StringComparer.Ordinal)];
+    readonly Dictionary<string, HashSet<string>> _declarations = [with(StringComparer.Ordinal)];
+    readonly Dictionary<string, object> _syntax = [with(StringComparer.Ordinal)];
 
     public bool HasOutcome(string key) => _lowered.Contains(key) || _diagnostics.ContainsKey(key);
 
     public void Lowered(string key) => _lowered.Add(key);
+
+    public void Lowered(string key, string declaration)
+    {
+        Lowered(key);
+        if (!_declarations.TryGetValue(key, out var declarations))
+        {
+            declarations = [with(StringComparer.Ordinal)];
+            _declarations.Add(key, declarations);
+        }
+
+        declarations.Add(declaration);
+    }
+
+    public void Declared(string declaration, object syntax) => _syntax[declaration] = syntax;
 
     public void Omitted(string key, GenerationDiagnostic diagnostic) => AddDiagnostic(key, diagnostic);
 
@@ -104,7 +127,12 @@ internal sealed class ScreenplayLoweringCoverageBuilder
                 .OrderBy(group => group.Key, StringComparer.Ordinal)
                 .Select(group => group.First())
                 .ToImmutableArray(),
-            StringComparer.Ordinal)
+            StringComparer.Ordinal),
+        Declarations = _declarations.ToImmutableDictionary(
+            item => item.Key,
+            item => item.Value.Order(StringComparer.Ordinal).ToImmutableArray(),
+            StringComparer.Ordinal),
+        Syntax = _syntax.ToImmutableDictionary(StringComparer.Ordinal)
     };
 
     void AddDiagnostic(string key, GenerationDiagnostic diagnostic)

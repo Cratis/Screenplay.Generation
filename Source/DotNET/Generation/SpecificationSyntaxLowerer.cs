@@ -25,7 +25,9 @@ internal static class SpecificationSyntaxLowerer
             if (TryLower(scenario, artifactName) is { } specification)
             {
                 lowered.Add(specification);
-                Mark(scenario, sink.Coverage.Lowered);
+                var declaration = GenerationFactSemanticKey.SpecificationScenario(scenario.Definition);
+                sink.Coverage.Declared(declaration, specification);
+                Mark(scenario, key => sink.Coverage.Lowered(key, declaration));
             }
             else
             {

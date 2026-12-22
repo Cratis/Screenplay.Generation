@@ -75,6 +75,15 @@ public class a_report_fixture : for_ScreenplayDefinitionGenerator.given.snapshot
         return document.RootElement.GetProperty("meaning").Clone();
     }
 
+    protected static Dictionary<string, string?> Links(GenerationReportResult result)
+    {
+        using var document = JsonDocument.Parse(Json(result));
+        return document.RootElement.GetProperty("facts").EnumerateArray().ToDictionary(
+            fact => fact.GetProperty("id").GetString()!,
+            fact => fact.TryGetProperty("meaning", out var meaning) ? meaning.GetString() : null,
+            StringComparer.Ordinal);
+    }
+
     protected static string? Semantic(GenerationReportResult result)
     {
         using var document = JsonDocument.Parse(Json(result));

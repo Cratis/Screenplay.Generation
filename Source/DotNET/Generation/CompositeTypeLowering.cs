@@ -88,7 +88,9 @@ internal static class CompositeTypeLowering
         {
             File = FileFrom(definition.File)
         };
-        context.Sink.Coverage.Lowered(GenerationFactSemanticKey.Artifact(definition));
+        var declaration = GenerationFactSemanticKey.Artifact(definition);
+        context.Sink.Coverage.Declared(declaration, type);
+        context.Sink.Coverage.Lowered(declaration, declaration);
         return type;
     }
 

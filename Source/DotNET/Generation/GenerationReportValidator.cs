@@ -9,6 +9,7 @@ sealed class GenerationReportValidator(GenerationReport report)
 {
     readonly ImmutableArray<GenerationDiagnostic>.Builder _refusals = ImmutableArray.CreateBuilder<GenerationDiagnostic>();
     readonly ILookup<string, GenerationReportFact> _facts = report.Facts.ToLookup(fact => fact.Id, StringComparer.Ordinal);
+    readonly HashSet<string> _meaning = report.Meaning.Select(entry => entry.Id).ToHashSet(StringComparer.Ordinal);
 
     public static ImmutableArray<GenerationDiagnostic> Validate(GenerationReport report) => new GenerationReportValidator(report).Validate();
 
@@ -158,6 +159,16 @@ sealed class GenerationReportValidator(GenerationReport report)
         foreach (var file in fact.RealizationFiles)
         {
             PortablePath(file, target.Child("realizationFiles"));
+        }
+
+        if (fact.Meaning is { } meaning)
+        {
+            if (!_meaning.Contains(meaning))
+            {
+                Refuse(GenerationDiagnosticCodes.UnresolvedReportLink, target.Child("meaning"));
+            }
+
+            Classified(fact.Disposition == GenerationReportDisposition.Represented, target.Child("meaning"));
         }
     }
 

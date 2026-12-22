@@ -167,8 +167,10 @@ internal static class ConceptLowering
             File = FileFrom(definition.File),
             ValueNumbers = representation.EnumerationNumbers
         };
-        sink.Coverage.Lowered(GenerationFactSemanticKey.Artifact(definition));
-        sink.Coverage.Lowered(GenerationFactSemanticKey.ConceptRepresentation(representation));
+        var declaration = GenerationFactSemanticKey.Artifact(definition);
+        sink.Coverage.Declared(declaration, concept);
+        sink.Coverage.Lowered(declaration, declaration);
+        sink.Coverage.Lowered(GenerationFactSemanticKey.ConceptRepresentation(representation), declaration);
         return concept;
     }
 
@@ -250,7 +252,7 @@ internal static class ConceptLowering
             }
 
             attributes.Add(new ConceptAttributeSyntax(definition.Name, Generated, definition.Reason));
-            sink.Coverage.Lowered(GenerationFactSemanticKey.ConceptAttribute(definition));
+            sink.Coverage.Lowered(GenerationFactSemanticKey.ConceptAttribute(definition), GenerationFactSemanticKey.Artifact(concept));
         }
 
         return [.. attributes];
@@ -316,7 +318,7 @@ internal static class ConceptLowering
                 definition.Message,
                 Generated,
                 FileFrom(definition.ImplementationFile)));
-            sink.Coverage.Lowered(GenerationFactSemanticKey.ConceptValidationRule(definition));
+            sink.Coverage.Lowered(GenerationFactSemanticKey.ConceptValidationRule(definition), GenerationFactSemanticKey.Artifact(concept));
         }
 
         return rules.Count == 0
