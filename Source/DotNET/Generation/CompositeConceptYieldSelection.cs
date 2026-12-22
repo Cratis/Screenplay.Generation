@@ -138,13 +138,14 @@ static class CompositeConceptYieldSelection
     {
         GenerationFact[] owned = [.. facts.Where(fact => OwnerOf(fact) is { } owner && keys.Contains(owner) && nominations[owner].Contains(fact.Evidence.Adapter))];
         var uses = owned.OfType<ArtifactMemberTypeUseFact>().Select(GenerationFactInstance.Of).ToHashSet();
-        return owned.Concat(facts.Where(fact => fact switch
+        var withdrawn = owned.Concat(facts.Where(fact => fact switch
         {
             TypeUseBindingFact binding => keys.Contains(binding.Definition.Target) && nominations[binding.Definition.Target].Contains(fact.Evidence.Adapter),
             TypeUseBindingPolicyFact policy => uses.Contains(LocalUse(policy, policy.Definition.TypeUse)),
             TypeUseCompatibilityProjectionFact projection => uses.Contains(LocalUse(projection, projection.Definition.TypeUse)),
             _ => false
-        })).Select(GenerationFactInstance.Of).ToHashSet();
+        }));
+        return [.. withdrawn.Select(GenerationFactInstance.Of)];
     }
 
     static EffectiveGenerationInputs RecordYield(
