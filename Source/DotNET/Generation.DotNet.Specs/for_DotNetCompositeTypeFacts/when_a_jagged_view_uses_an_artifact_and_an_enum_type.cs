@@ -8,6 +8,7 @@ public class when_a_jagged_view_uses_an_artifact_and_an_enum_type : given.a_fiel
     AdapterContribution _contribution;
     DotNetCompositeTypeClosure _closure;
     GeneratedScreenplayDefinition _result;
+    GeneratedScreenplayDefinition _legacy;
 
     void Because()
     {
@@ -37,11 +38,32 @@ public class when_a_jagged_view_uses_an_artifact_and_an_enum_type : given.a_fiel
         _result = new ScreenplayDefinitionGenerator().Generate(
             [_contribution with { Facts = [.. _contribution.Facts, .. _closure.Facts] }],
             new ScreenplayGenerationOptions { Domain = "Shapes" });
+
+        // The compatibility path carries only the legacy type reference on the artifact, with no granular facts for the member.
+        _legacy = new ScreenplayDefinitionGenerator().Generate(
+            [new()
+            {
+                Adapter = Adapter,
+                Facts = [.. roots.SelectMany(root => EmitEvent(root, project, context))
+                    .Where(fact => fact is ArtifactDeclarationFact or ArtifactPlacementFact),
+                    .. roots.Select(root => new ArtifactFact
+                    {
+                        Id = new() { Value = $"example:{root.Key.Name}:artifact" },
+                        Subject = root.Value.Subject,
+                        Evidence = DotNetSource.EvidenceFor(root.Key, Adapter, project, EvidenceStrength.Exact),
+                        Definition = new() { Key = root.Value, Name = root.Key.Name, Properties = DotNetTypeShapes.PropertiesOf(root.Key, context) }
+                    })]
+            }],
+            new ScreenplayGenerationOptions { Domain = "Shapes" });
     }
 
     [Fact] void should_not_nominate_the_hidden_enum() => _contribution.Facts.OfType<ConceptRepresentationFact>().ShouldBeEmpty();
     [Fact] void should_not_bind_the_viewed_member() => _closure.Facts.OfType<TypeUseBindingFact>().ShouldBeEmpty();
     [Fact] void should_not_report_an_unsupported_shape() => _result.Diagnostics
         .Any(diagnostic => diagnostic.Code == GenerationDiagnosticCodes.UnsupportedTypeUseShape).ShouldBeFalse();
-    [Fact] void should_print_the_compatibility_lowering() => _result.Source.ShouldContain("movements []\n        colors []");
+    [Fact] void should_print_what_the_legacy_type_reference_prints() => _result.Source.ShouldEqual(_legacy.Source);
+    [Fact] void should_report_what_the_legacy_type_reference_reports() => Reported(_result).ShouldEqual(Reported(_legacy));
+
+    static IEnumerable<string> Reported(GeneratedScreenplayDefinition result) =>
+        result.Diagnostics.Select(diagnostic => $"{diagnostic.Code} {diagnostic.Severity} {diagnostic.Message}");
 }

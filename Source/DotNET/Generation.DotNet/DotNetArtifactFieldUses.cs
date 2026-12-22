@@ -49,8 +49,7 @@ sealed class DotNetArtifactFieldUses
 
     static IEnumerable<MemberUse> UsesOf(GenerationFact fact) => fact switch
     {
-        // A jagged-array view has no target, so it is not a use to bind.
-        ArtifactMemberTypeUseFact { Definition: { UseLegacyJaggedArrayReference: false, Type.ObservedTypeSubject: { } subject } } use =>
+        ArtifactMemberTypeUseFact { Definition.Type.ObservedTypeSubject: { } subject } use when DotNetMemberTypeUses.NamesElementType(use) =>
             [new(use.Definition.Member, subject, use) { Scope = use.Definition.Type.ObservedScope }],
         ArtifactFact artifact => LegacyUsesOf(artifact),
         _ => []

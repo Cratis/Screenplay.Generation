@@ -16,7 +16,7 @@ sealed class DotNetEnumFieldReferences(DotNetAnalysisContext context)
         .OfType<ArtifactFact>()
         .SelectMany(artifact => FieldsOf(artifact).Select(field => SourceReference(field)?.Subject ?? field.Property.Type.Subject))
         .Concat(facts.OfType<ArtifactMemberTypeUseFact>()
-            .Where(fact => !fact.Definition.UseLegacyJaggedArrayReference)
+            .Where(DotNetMemberTypeUses.NamesElementType)
             .Select(fact => fact.Definition.Type.ObservedTypeSubject))
         .OfType<SubjectId>()
         .ToHashSet();

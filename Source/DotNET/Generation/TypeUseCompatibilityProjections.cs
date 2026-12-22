@@ -57,7 +57,7 @@ static class TypeUseCompatibilityProjections
         Severity = GenerationDiagnosticSeverity.Error,
         Outcome = GenerationDiagnosticOutcome.Unsupported,
         Message = "A jagged-array view requires complete collection origins that prove an array of arrays, a compact observation and no compatibility projection",
-        Facts = [fact.Id, .. projections.Select(projection => projection.Id)],
+        Facts = [.. projections.Select(projection => projection.Id).OrderBy(id => id.Value, StringComparer.Ordinal).Prepend(fact.Id).Distinct()],
         Subject = fact.Subject,
         Source = fact.Evidence.Source
     };

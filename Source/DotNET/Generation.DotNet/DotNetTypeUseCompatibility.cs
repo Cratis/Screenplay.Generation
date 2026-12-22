@@ -19,6 +19,8 @@ public sealed record DotNetTypeUseCompatibilityResult
 /// <summary>Builds explicit one-layer compatibility views without changing the existing type-shape helpers.</summary>
 public static class DotNetTypeUseCompatibility
 {
+    const int MaximumWalkDepth = 64;
+
     /// <summary>Observes an exact Roslyn type in one traversal and selects its one-layer printable symbol.</summary>
     /// <param name="type">The exact source type symbol.</param>
     /// <param name="context">The analyzed authored source context.</param>
@@ -70,20 +72,10 @@ public static class DotNetTypeUseCompatibility
     public static bool TryCreateLegacyJaggedArrayMember(ITypeSymbol type, DotNetAnalysisContext context, ArtifactMemberKey member, [NotNullWhen(true)] out ArtifactMemberTypeUseDefinition? definition)
     {
         definition = null;
-        if (!LeadsWithTwoArrays(type))
-        {
-            return false;
-        }
-
-        var origins = CollectionOrigins(type);
-        var legacy = DotNetTypeShapes.TypeReferenceFor(type);
-        if (legacy is not { IsCollection: true, Name: "" })
-        {
-            return false;
-        }
-
-        var exact = DotNetTypeShapes.TypeUseFor(type, context);
-        if (exact.Shape.Where(kind => kind != TypeUseShapeKind.Optional).Take(2).Any(kind => kind != TypeUseShapeKind.Collection))
+        if (BoundedWalk(type) is not var (terminal, shape, origins) ||
+            origins is not [TypeUseCollectionOriginKind.Array, TypeUseCollectionOriginKind.Array, ..] ||
+            shape.Where(kind => kind != TypeUseShapeKind.Optional).Take(2).Any(kind => kind != TypeUseShapeKind.Collection) ||
+            DotNetTypeShapes.TypeReferenceFor(type) is not { IsCollection: true, Name: "" })
         {
             return false;
         }
@@ -91,42 +83,32 @@ public static class DotNetTypeUseCompatibility
         definition = new()
         {
             Member = member,
-            Type = exact,
+            Type = new()
+            {
+                Name = DotNetTypeShapes.TypeName(terminal),
+                ObservedTypeSubject = terminal is INamedTypeSymbol named ? context.SubjectForType(named) : null,
+                Shape = shape
+            },
             UseLegacyJaggedArrayReference = true,
             CollectionOrigins = origins
         };
         return true;
     }
 
-    static bool LeadsWithTwoArrays(ITypeSymbol type)
+    // A self-referencing type revisits a symbol and an expanding generic never does, so both a visited set and a depth bound end the walk.
+    static (ITypeSymbol Terminal, IReadOnlyList<TypeUseShapeKind> Shape, IReadOnlyList<TypeUseCollectionOriginKind> Origins)? BoundedWalk(ITypeSymbol type)
     {
-        var current = type;
-        var arrays = 0;
-        while (arrays < 2)
-        {
-            var (kind, next) = Next(current);
-            if (next is null || (kind == TypeUseShapeKind.Collection && current is not IArrayTypeSymbol))
-            {
-                return false;
-            }
-
-            arrays += kind == TypeUseShapeKind.Collection ? 1 : 0;
-            current = next;
-        }
-
-        return true;
-    }
-
-    static List<TypeUseCollectionOriginKind> CollectionOrigins(ITypeSymbol type)
-    {
+        List<TypeUseShapeKind> shape = [];
         List<TypeUseCollectionOriginKind> origins = [];
+        var visited = new HashSet<ITypeSymbol>(SymbolEqualityComparer.IncludeNullability);
         var current = type;
-        while (true)
+        while (shape.Count < MaximumWalkDepth && visited.Add(current))
         {
             var (kind, next) = Next(current);
+            shape.Add(kind);
             if (next is null)
             {
-                return origins;
+                return (current, shape, origins);
             }
 
             if (kind == TypeUseShapeKind.Collection)
@@ -136,6 +118,8 @@ public static class DotNetTypeUseCompatibility
 
             current = next;
         }
+
+        return null;
     }
 
     static TypeUseDefinition Observe(ITypeSymbol type, DotNetAnalysisContext context, Func<INamedTypeSymbol, BackendScopeKey?>? scopeForType)
