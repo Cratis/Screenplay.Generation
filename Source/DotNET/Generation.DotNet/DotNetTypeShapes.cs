@@ -168,6 +168,12 @@ public static class DotNetTypeShapes
 
     static string NamedTypeName(ITypeSymbol type)
     {
+        // None of the aliases below are generic, so skip formatting that could expand a shared type graph.
+        if (type is INamedTypeSymbol { IsGenericType: true })
+        {
+            return type.Name;
+        }
+
         var metadataName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         return metadataName switch
         {
