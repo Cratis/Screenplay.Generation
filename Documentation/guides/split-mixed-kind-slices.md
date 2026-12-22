@@ -29,12 +29,19 @@ Generation groups effective, unconflicted placements by module, complete feature
 chain, and slice name. Backend scope does not separate groups, because a slice in
 `.play` has none. A command without a store and a read model in a named store can
 therefore be split from each other, and each keeps its own scope. An empty feature
-chain counts as `General`, the feature it is written to. An artifact that `.play`
-cannot represent, such as a document, only affects members of its own scope.
-An artifact omitted because one of its concept types cannot be written takes no
-part in splitting, in any scope. It keeps its original placement and does not
-rename the others. A kind that `.play` cannot represent still follows its own-scope
-rule even when a concept is also missing.
+chain counts as `General`, the feature it is written to. A kind that cannot be
+written to a slice, such as a document or a placed composite type, only affects
+members of its own scope, even when it also has a missing concept type.
+
+A command, event, query, read model, or reducer omitted for a missing concept
+(`GEN0016`) never causes a split or renames another artifact. If its original
+slice splits without it, it follows the split when it has a fallback and its
+kind collides with another participating kind there. If that fallback moves it
+and its kind still collides in the destination, it takes the kind suffix. Its
+facts support its own move, not the other moves or split diagnostics.
+
+An artifact omitted this way cannot cause a backend-scope output collision
+(`GEN0063`) with an artifact that will be written.
 
 Only groups containing more than one known slice kind are eligible:
 

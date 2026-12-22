@@ -38,22 +38,56 @@ static class MixedSlicePlacementNormalization
         List<GenerationDiagnostic> diagnostics)
     {
         var validArtifacts = artifacts.Where(artifact => !artifact.IsConflicted).Select(artifact => artifact.Key).ToHashSet();
-        var entries = placements.Where(placement => !placement.IsConflicted && validArtifacts.Contains(placement.Artifact) && !omitted.Contains(placement.Artifact))
+        var entries = placements.Where(placement => !placement.IsConflicted && validArtifacts.Contains(placement.Artifact))
             .Select(Entry.From).Where(entry => IsKnownKind(entry.Final.SliceKind)).ToArray();
-        var originalGroups = MixedGroups(entries).Where(group => group.Any(entry => entry.Fallback is not null)).ToArray();
+        var participants = entries.Where(entry => !omitted.Contains(entry.Resolved.Artifact)).ToArray();
+        var originalGroups = MixedGroups(participants).Where(group => group.Any(entry => entry.Fallback is not null)).ToArray();
         var opted = originalGroups.SelectMany(group => group).Where(entry => entry.Fallback is not null).Select(entry => entry.Resolved.Artifact).ToHashSet();
-        entries = [.. entries.Select(entry => opted.Contains(entry.Resolved.Artifact) ? entry with { AfterArtifact = entry.Final with { Slice = entry.Fallback!.Slice ?? entry.Final.Slice }, Final = entry.Final with { Slice = entry.Fallback!.Slice ?? entry.Final.Slice } } : entry)];
-        var secondGroups = MixedGroups(entries);
+        var afterArtifact = participants.Select(entry => opted.Contains(entry.Resolved.Artifact) ? entry.AtArtifactFallback() : entry).ToArray();
+        var secondGroups = MixedGroups(afterArtifact);
         var stillMixed = secondGroups.SelectMany(group => group).Select(entry => entry.Resolved.Artifact).Where(opted.Contains).ToHashSet();
-        entries = [.. entries.Select(entry => stillMixed.Contains(entry.Resolved.Artifact) ? entry with { Final = entry.Final with { Slice = entry.Final.Slice + KindToken(entry.Final.SliceKind) } } : entry)];
-        var changed = entries.Where(entry => Structural.Placement(entry.Original) != Structural.Placement(entry.Final)).ToDictionary(entry => entry.Resolved.Artifact);
+        var final = afterArtifact.Select(entry => stillMixed.Contains(entry.Resolved.Artifact) ? entry.WithKindSuffix() : entry).ToArray();
+        var changed = final.Where(HasMoved).ToDictionary(entry => entry.Resolved.Artifact);
         var groups = originalGroups.Concat(secondGroups).ToArray();
-        var records = changed.Values.OrderBy(entry => Structural.ArtifactKey(entry.Resolved.Artifact), StringComparer.Ordinal).Select(entry => Record(entry, groups, facts)).ToArray();
+        var records = changed.Values.Select(entry => Record(entry, Related(entry, groups), facts)).ToList();
         foreach (var group in originalGroups) diagnostics.Add(Diagnostic(group, facts, GenerationDiagnosticCodes.MixedSliceKindsSplit, "Applied explicit artifact fallback and, only where still mixed, known-kind suffix stages"));
-        foreach (var group in MixedGroups(entries).Where(group => group.Any(entry => changed.ContainsKey(entry.Resolved.Artifact)))) diagnostics.Add(Diagnostic(group, facts, GenerationDiagnosticCodes.ConflictingMixedSliceSplit, "Mixed slice collision remains after exactly two stages"));
+        foreach (var group in MixedGroups(final).Where(group => group.Any(entry => changed.ContainsKey(entry.Resolved.Artifact)))) diagnostics.Add(Diagnostic(group, facts, GenerationDiagnosticCodes.ConflictingMixedSliceSplit, "Mixed slice collision remains after exactly two stages"));
+
+        // Followers use the written artifacts' stages, but never affect their moves, records or diagnostics.
+        foreach (var move in FollowOmitted(entries.Where(entry => omitted.Contains(entry.Resolved.Artifact)), originalGroups, participants, afterArtifact))
+        {
+            changed.Add(move.Entry.Resolved.Artifact, move.Entry);
+            records.Add(Record(move.Entry, move.Related, facts));
+        }
+
         return new(
             [.. placements.Select(placement => changed.TryGetValue(placement.Artifact, out var entry) ? placement with { Variants = [.. placement.Variants.Select(entry.NormalizeVariant)] } : placement)],
-            records);
+            [.. records.OrderBy(record => Structural.ArtifactKey(record.Artifact), StringComparer.Ordinal)]);
+    }
+
+    static IEnumerable<PassiveMove> FollowOmitted(IEnumerable<Entry> omitted, Entry[][] originalGroups, Entry[] participants, Entry[] afterArtifact)
+    {
+        if (originalGroups.Length == 0) yield break;
+
+        var splits = originalGroups.Select(group => GroupKey(group[0].Original)).ToHashSet(StringComparer.Ordinal);
+        var originalBySlice = participants.ToLookup(entry => GroupKey(entry.Original), StringComparer.Ordinal);
+        var afterArtifactBySlice = afterArtifact.ToLookup(entry => GroupKey(entry.Final), StringComparer.Ordinal);
+        foreach (var entry in omitted)
+        {
+            var origin = GroupKey(entry.Original);
+            var original = originalBySlice[origin];
+            if (entry.Fallback?.Slice is not { } fallback || fallback == entry.Original.Slice || !splits.Contains(origin) || !original.Any(other => Collides(entry, other))) continue;
+
+            var first = entry.AtArtifactFallback();
+            var destination = afterArtifactBySlice[GroupKey(first.Final)];
+            var followsKind = destination.Any(other => Collides(first, other));
+            var final = followsKind ? first.WithKindSuffix() : first;
+            if (!HasMoved(final)) continue;
+
+            var related = MixedMembers(original.Append(entry));
+            if (followsKind) related = related.Concat(MixedMembers(destination.Append(first)));
+            yield return new(final, related);
+        }
     }
 
     // A slice in .play has no backend scope, so members of different scopes share one slice, just as when lowering groups them.
@@ -63,11 +97,13 @@ static class MixedSlicePlacementNormalization
     [
         .. entries.GroupBy(entry => GroupKey(entry.Final), StringComparer.Ordinal)
             .OrderBy(group => group.Key, StringComparer.Ordinal)
-            .Select(group => group.Where(entry => group.Any(other => Collides(entry, other))).ToArray())
+            .Select(group => MixedMembers(group).ToArray())
             .Where(group => group.Length > 0)
     ];
 
-    // An artifact that lowering omits never reaches the shared slice, so it only affects members of its own scope.
+    static IEnumerable<Entry> MixedMembers(IEnumerable<Entry> entries) => entries.Where(entry => entries.Any(other => Collides(entry, other)));
+
+    // A kind that cannot be written to a slice only affects members of its own scope.
     static bool Collides(Entry entry, Entry other) =>
         entry.Final.SliceKind != other.Final.SliceKind &&
         (entry.Resolved.Artifact.Scope == other.Resolved.Artifact.Scope ||
@@ -84,9 +120,13 @@ static class MixedSlicePlacementNormalization
         _ => string.Empty
     };
 
-    static PlacementNormalizationRecord Record(Entry entry, Entry[][] groups, GenerationFact[] facts)
+    static bool HasMoved(Entry entry) => Structural.Placement(entry.Original) != Structural.Placement(entry.Final);
+
+    static IEnumerable<Entry> Related(Entry entry, Entry[][] groups) =>
+        groups.Where(group => group.Any(member => member.Resolved.Artifact == entry.Resolved.Artifact)).SelectMany(group => group);
+
+    static PlacementNormalizationRecord Record(Entry entry, IEnumerable<Entry> related, GenerationFact[] facts)
     {
-        var related = groups.Where(group => group.Any(member => member.Resolved.Artifact == entry.Resolved.Artifact)).SelectMany(group => group);
         var inputs = SupportingFacts(related, facts);
         return new()
         {
@@ -141,5 +181,15 @@ static class MixedSlicePlacementNormalization
         public MixedSlicePlacementFallbackDefinition? Fallback => Variant.MixedSliceFallback;
         public static Entry From(ResolvedArtifactPlacement placement) => new(placement, placement.EffectiveVariants[0].Placement, placement.EffectiveVariants[0].Placement);
         public ResolvedArtifactPlacementVariant NormalizeVariant(ResolvedArtifactPlacementVariant variant) => variant.Strength == Variant.Strength ? variant with { Placement = Final } : variant;
+
+        public Entry AtArtifactFallback()
+        {
+            var placement = Final with { Slice = Fallback!.Slice ?? Final.Slice };
+            return this with { AfterArtifact = placement, Final = placement };
+        }
+
+        public Entry WithKindSuffix() => this with { Final = Final with { Slice = Final.Slice + KindToken(Final.SliceKind) } };
     }
+
+    sealed record PassiveMove(Entry Entry, IEnumerable<Entry> Related);
 }

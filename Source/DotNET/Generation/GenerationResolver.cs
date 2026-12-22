@@ -92,6 +92,7 @@ public sealed class GenerationResolver
         {
             ConceptOnlyMembers = conceptOnlyMembers,
             MissingConceptReportingMembers = TypeUseBindingPolicies.ReportingMembers(facts),
+            OmittedForMissingConcepts = omitted,
             BackendScopes = backendScopes,
             Artifacts = artifacts,
             ConceptRepresentations = conceptRepresentations,

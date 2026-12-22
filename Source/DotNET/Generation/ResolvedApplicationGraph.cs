@@ -357,4 +357,6 @@ public sealed record ResolvedApplicationGraph
     internal IReadOnlySet<ArtifactMemberKey> ConceptOnlyMembers { get; init; } = new HashSet<ArtifactMemberKey>();
 
     internal IReadOnlySet<ArtifactMemberKey> MissingConceptReportingMembers { get; init; } = new HashSet<ArtifactMemberKey>();
+
+    internal IReadOnlySet<ArtifactKey> OmittedForMissingConcepts { get; init; } = new HashSet<ArtifactKey>();
 }

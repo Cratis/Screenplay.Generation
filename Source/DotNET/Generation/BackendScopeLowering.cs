@@ -46,7 +46,7 @@ static class BackendScopeLowering
         scope.Facts.OfType<BackendScopeFact>().Any(fact => fact.Subject != fact.Definition.Key.Store || BackendScopeFactResolver.HasInvalidUsage(fact));
 
     static IEnumerable<ResolvedArtifact[]> CollidingOccurrences(ResolvedApplicationGraph graph) =>
-        graph.Artifacts.Where(artifact => !artifact.IsConflicted)
+        graph.Artifacts.Where(artifact => !artifact.IsConflicted && !graph.OmittedForMissingConcepts.Contains(artifact.Key))
             .SelectMany(artifact => graph.Placements.Where(placement => placement.Artifact == artifact.Key && !placement.IsConflicted)
                 .SelectMany(placement => placement.EffectiveVariants.Select(variant => new
                 {
