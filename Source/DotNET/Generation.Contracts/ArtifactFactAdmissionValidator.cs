@@ -23,6 +23,16 @@ static class ArtifactFactAdmissionValidator
             (fact.Id, fact.Subject),
             context);
 
+        if (fact.YieldsToConcept && definition.Key is not { Kind: ArtifactKind.CompositeType, Scope: null })
+        {
+            context.Add(
+                AdapterContributionAdmissionDiagnosticCode.OwnershipMismatch,
+                $"{path}.YieldsToConcept",
+                "Only an unscoped composite artifact can yield to a concept",
+                fact.Id,
+                fact.Subject);
+        }
+
         for (var index = 0; index < definition.Properties.Count; index++)
         {
             var property = definition.Properties[index];

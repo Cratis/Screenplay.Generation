@@ -558,6 +558,8 @@ var closure = DotNetCompositeTypeFacts.EmitForArtifacts(admittedArtifacts, decla
 
 Add `closure.Facts` and `closure.Diagnostics` to the adapter contribution. The helper walks public readable instance properties declared on the roots and their reachable authored composite types. For dual-role bindings it uses the actual member facts, including inherited members emitted by `EmitWithSurface`. It skips enums and already-declared subjects.
 
+Both composite helpers automatically mark inferred composites to yield to an unscoped concept for the same exact subject, even when another adapter declares the concept. For a hand-built composite `ArtifactFact`, opt in with `YieldsToConcept = true`. Keep passing known concepts through `declared` so the helper skips them up front. A name collision between distinct subjects still reports `GEN0098`.
+
 An authored artifact used as a field type can also get an application-level `type` with the same name. The helper binds the field to that value type, not to the event, command, or read model. Declare the `TypeUseBinding` capability when emitting these bindings. The generator omits conflicting declarations (`GEN0098`) and cycles (`GEN0099`) without removing their consumers.
 
 If an observed use in the contribution cannot be bound, or the target is abstract, the helper keeps the symbol-only `Emit` behavior for that subject. It adds no composite or binding and retains any existing `DOTNETFT0002` warnings. Include every referring artifact among the roots. When composing several adapters, route every exact reference to a dual-role subject through the closure. The helper cannot see facts from other contributions. An unbound reference across contributions can report `GEN0047`.

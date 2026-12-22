@@ -106,7 +106,7 @@ public static class GenerationFactDerivation
             : [];
 
     static ImmutableArray<GenerationDerivationRuleRecord> EffectiveRules(EffectiveGenerationInputs effective) =>
-        [.. MethodEligibilityLineage.Rules(effective), .. effective.NameYieldRules, .. effective.RoleSelection.Rules];
+        [.. MethodEligibilityLineage.Rules(effective), .. effective.CompositeYieldRules, .. effective.NameYieldRules, .. effective.RoleSelection.Rules];
 
     static ImmutableArray<GenerationFactRecord> EffectiveFacts(EffectiveGenerationInputs effective) =>
         [.. effective.NameYieldFallbacks, .. effective.RoleSelection.Roles];

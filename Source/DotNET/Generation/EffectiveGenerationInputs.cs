@@ -18,6 +18,8 @@ sealed record EffectiveGenerationInputs(
 
     public ImmutableDictionary<GenerationFactInstance, ImmutableArray<GenerationDiagnostic>> NameYieldFacetExplanations { get; init; } = [];
 
+    public ImmutableArray<GenerationDerivationRuleRecord> CompositeYieldRules { get; init; } = [];
+
     public ImmutableArray<GenerationDerivationRuleRecord> NameYieldRules { get; init; } = [];
 
     public ArtifactMemberRoleSelectionState RoleSelection { get; init; } = new();
@@ -30,13 +32,20 @@ sealed record EffectiveGenerationInputs(
 
     public GenerationFactDisposition DispositionOf(GenerationFact fact) => Dispositions[GenerationFactInstance.Of(fact)];
 
-    public static EffectiveGenerationInputs FromFacts(IEnumerable<GenerationFact> facts) => ArtifactMemberRoleSelection.Select(ConceptNameYieldSelection.Select(JaggedArrayViewPreflight.Select(MethodFactEligibility.Select([.. facts]))));
+    public static EffectiveGenerationInputs FromFacts(IEnumerable<GenerationFact> facts) => Select(MethodFactEligibility.Select([.. facts]));
 
     public static EffectiveGenerationInputs FromContributions(IEnumerable<AdapterContribution> contributions)
     {
         var input = contributions.ToArray();
         var invalid = input.SelectMany(contribution => InvalidSupports(contribution.Facts)).ToHashSet();
-        return ArtifactMemberRoleSelection.Select(ConceptNameYieldSelection.Select(JaggedArrayViewPreflight.Select(MethodFactEligibility.Select([.. input.SelectMany(contribution => contribution.Facts)], invalid))));
+        return Select(MethodFactEligibility.Select([.. input.SelectMany(contribution => contribution.Facts)], invalid));
+    }
+
+    static EffectiveGenerationInputs Select(EffectiveGenerationInputs eligible)
+    {
+        var compositeYield = CompositeConceptYieldSelection.Select(eligible);
+        var preflight = JaggedArrayViewPreflight.Select(compositeYield);
+        return ArtifactMemberRoleSelection.Select(ConceptNameYieldSelection.Select(preflight));
     }
 
     static IEnumerable<MethodFactSupportFact> InvalidSupports(IReadOnlyList<GenerationFact> facts) =>

@@ -274,7 +274,8 @@ public static class DotNetCompositeTypeFacts
                 Id = new FactId { Value = $"{adapter.Id}:composite-type:{field.Subject.Value}" },
                 Subject = field.Subject,
                 Evidence = evidence,
-                Definition = new ArtifactDefinition { Key = key, Name = field.Symbol.Name, File = evidence.Source?.Path }
+                Definition = new ArtifactDefinition { Key = key, Name = field.Symbol.Name, File = evidence.Source?.Path },
+                YieldsToConcept = true
             },
             .. DotNetTypeUseFacts.EmitProperties(CompositePropertiesOf(field.Symbol, context), key, context, evidence, roleFor: null)
         ];

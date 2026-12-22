@@ -274,6 +274,12 @@ public sealed record ArtifactFact : GenerationFact
     /// Gets the asserted artifact definition.
     /// </summary>
     public required ArtifactDefinition Definition { get; init; }
+
+    /// <summary>
+    /// Gets whether this inferred unscoped composite yields to a concept for the exact same subject.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool YieldsToConcept { get; init; }
 }
 
 /// <summary>
