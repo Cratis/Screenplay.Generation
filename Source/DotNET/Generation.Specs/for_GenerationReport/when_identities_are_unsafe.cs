@@ -23,11 +23,7 @@ public class when_identities_are_unsafe : given.a_report_fixture
             }])),
             ["duplicate-fact-across-adapters"] = Snapshot(Completed(Adapter, [artifact]), Completed(other, [artifact with { Evidence = artifact.Evidence with { Adapter = other } }]))
         };
-        _outcomes = snapshots.ToDictionary(entry => entry.Key, entry =>
-        {
-            var snapshot = entry.Value with { Diagnostics = [ContributionNote] };
-            return (Report(snapshot), Generator.Generate(snapshot, Options));
-        }, StringComparer.Ordinal);
+        _outcomes = snapshots.ToDictionary(entry => entry.Key, entry => Outcome(entry.Value with { Diagnostics = [ContributionNote] }), StringComparer.Ordinal);
     }
 
     [Theory]
@@ -62,6 +58,9 @@ public class when_identities_are_unsafe : given.a_report_fixture
         var outcome = _outcomes[fixture];
         ProjectionOf(outcome.Report.Definition).ShouldEqual(ProjectionOf(outcome.Definition));
     }
+
+    (GenerationReportResult Report, GeneratedScreenplayDefinition Definition) Outcome(AdapterRunSnapshot snapshot) =>
+        (Report(snapshot), Generator.Generate(snapshot, Options));
 
     AdapterRunSnapshot WithFile(ArtifactFact artifact, string file) =>
         Snapshot(Completed(Adapter, [artifact with { Definition = artifact.Definition with { File = file } }]));
