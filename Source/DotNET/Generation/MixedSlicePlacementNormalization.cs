@@ -76,7 +76,7 @@ static class MixedSlicePlacementNormalization
         {
             var origin = GroupKey(entry.Original);
             var original = originalBySlice[origin];
-            if (entry.Fallback?.Slice is not { } fallback || fallback == entry.Original.Slice || !splits.Contains(origin) || !original.Any(other => Collides(entry, other))) continue;
+            if (entry.Fallback is null || !splits.Contains(origin) || !original.Any(other => Collides(entry, other))) continue;
 
             var first = entry.AtArtifactFallback();
             var destination = afterArtifactBySlice[GroupKey(first.Final)];

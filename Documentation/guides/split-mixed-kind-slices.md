@@ -36,9 +36,11 @@ members of its own scope, even when it also has a missing concept type.
 A command, event, query, read model, or reducer omitted for a missing concept
 (`GEN0016`) never causes a split or renames another artifact. If its original
 slice splits without it, it follows the split when it has a fallback and its
-kind collides with another participating kind there. If that fallback moves it
-and its kind still collides in the destination, it takes the kind suffix. Its
-facts support its own move, not the other moves or split diagnostics.
+kind collides with another participating kind there. If its kind still collides
+after the fallback stage, it takes the kind suffix even if the fallback kept the
+original name. Its facts support its own move, not the other moves or split
+diagnostics. When only an omitted artifact makes a slice mixed, it stays there,
+and a scenario targeting it is not written if its events are in another slice.
 
 An artifact omitted this way cannot cause a backend-scope output collision
 (`GEN0063`) with an artifact that will be written.
