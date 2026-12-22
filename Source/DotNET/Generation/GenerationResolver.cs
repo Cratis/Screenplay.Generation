@@ -27,13 +27,14 @@ public sealed class GenerationResolver
             : new GenerationDerivationSnapshot();
         diagnostics = diagnostics.Concat(validatorRules.Rules.Where(rule => rule.Rule == ValidatorApplicationDerivation.Rule).SelectMany(rule => rule.Diagnostics));
 
-        return ResolveFacts(bindingFacts.Where(fact => fact is not ValidatorApplicationFact), diagnostics, effective.OmittedFacts, validatorRules.Facts);
+        return ResolveFacts(bindingFacts.Where(fact => fact is not ValidatorApplicationFact), diagnostics, effective.OmittedFacts, effective.BlockingFacts, validatorRules.Facts);
     }
 
     internal ResolvedApplicationGraph ResolveFacts(
         IEnumerable<GenerationFact> contributedFacts,
         IEnumerable<GenerationDiagnostic> contributedDiagnostics,
         IEnumerable<GenerationFact>? eligibilityOmittedFacts = null,
+        IEnumerable<GenerationFact>? blockingFacts = null,
         IEnumerable<GenerationFactRecord>? derivedFacts = null)
     {
         var diagnostics = contributedDiagnostics.ToList();
@@ -47,7 +48,7 @@ public sealed class GenerationResolver
 
         var effectiveArtifactFacts = GranularArtifactResolver.Resolve(
             facts,
-            discriminatorValidation.RejectedFacts,
+            [.. discriminatorValidation.RejectedFacts, .. blockingFacts ?? []],
             diagnostics);
         var artifacts = ResolveArtifacts(
             effectiveArtifactFacts,

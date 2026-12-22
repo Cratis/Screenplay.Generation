@@ -380,4 +380,16 @@ public static class GenerationDiagnosticCodes
 
     /// <summary>A specification value cannot be represented exactly in Screenplay.</summary>
     public const string UnsupportedSpecificationValue = "GEN0104";
+
+    /// <summary>A report value is not normalized, uses a host identity or is not a portable relative path.</summary>
+    public const string UnsafeReportValue = "GEN0105";
+
+    /// <summary>Facts or rules have duplicate identities that a generation report cannot represent.</summary>
+    public const string DuplicateReportIdentity = "GEN0106";
+
+    /// <summary>A generation report link has no unique target or a direct fact has no contributing adapter.</summary>
+    public const string UnresolvedReportLink = "GEN0107";
+
+    /// <summary>A generation report value cannot be classified or does not have the required shape.</summary>
+    public const string UnclassifiedReportValue = "GEN0108";
 }

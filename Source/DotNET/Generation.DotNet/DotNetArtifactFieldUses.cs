@@ -49,7 +49,7 @@ sealed class DotNetArtifactFieldUses
 
     static IEnumerable<MemberUse> UsesOf(GenerationFact fact) => fact switch
     {
-        ArtifactMemberTypeUseFact { Definition.Type.ObservedTypeSubject: { } subject } use =>
+        ArtifactMemberTypeUseFact { Definition.Type.ObservedTypeSubject: { } subject } use when DotNetMemberTypeUses.NamesElementType(use) =>
             [new(use.Definition.Member, subject, use) { Scope = use.Definition.Type.ObservedScope }],
         ArtifactFact artifact => LegacyUsesOf(artifact),
         _ => []

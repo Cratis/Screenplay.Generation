@@ -12,6 +12,11 @@
     </ItemGroup>
 
     <ItemGroup>
+        <Compile Include="../Generation.Contracts/SourcePathRules.cs" Link="Shared/SourcePathRules.cs" />
+        <Compile Include="../Generation.Contracts/AdapterContributionText.cs" Link="Shared/AdapterContributionText.cs" />
+    </ItemGroup>
+
+    <ItemGroup>
         <PackageReference Include="Cratis.Screenplay" />
         <ProjectReference Include="../Generation.Contracts/Generation.Contracts.csproj" />
     </ItemGroup>
