@@ -73,8 +73,7 @@ public static class DotNetTypeUseCompatibility
     {
         definition = null;
         if (BoundedWalk(type) is not var (terminal, shape, origins) ||
-            origins is not [TypeUseCollectionOriginKind.Array, TypeUseCollectionOriginKind.Array, ..] ||
-            shape.Where(kind => kind != TypeUseShapeKind.Optional).Take(2).Any(kind => kind != TypeUseShapeKind.Collection) ||
+            !LeadsWithTwoArrays(shape, origins) ||
             DotNetTypeShapes.TypeReferenceFor(type) is not { IsCollection: true, Name: "" })
         {
             return false;
@@ -94,6 +93,10 @@ public static class DotNetTypeUseCompatibility
         };
         return true;
     }
+
+    static bool LeadsWithTwoArrays(IReadOnlyList<TypeUseShapeKind> shape, IReadOnlyList<TypeUseCollectionOriginKind> origins) =>
+        origins is [TypeUseCollectionOriginKind.Array, TypeUseCollectionOriginKind.Array, ..] &&
+        shape.Where(kind => kind != TypeUseShapeKind.Optional).Take(2).All(kind => kind == TypeUseShapeKind.Collection);
 
     // A self-referencing type revisits a symbol and an expanding generic never does, so both a visited set and a depth bound end the walk.
     static (ITypeSymbol Terminal, IReadOnlyList<TypeUseShapeKind> Shape, IReadOnlyList<TypeUseCollectionOriginKind> Origins)? BoundedWalk(ITypeSymbol type)
