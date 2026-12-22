@@ -171,13 +171,12 @@ public sealed class ScreenplayLowerer
     {
         var missing = definitions
             .SelectMany(definition => definition.Properties
-                .Where(property => MissingConcept(property, knownTypeSubjects) &&
-                    !graph.ConceptOnlyMembers.Contains(new() { Artifact = definition.Key, Name = property.Name }))
+                .Where(property => MissingConceptReferences.Omits(definition, property, knownTypeSubjects, graph.ConceptOnlyMembers))
                 .Select(property => new { Artifact = definition, property.Type }))
             .ToArray();
         var reported = definitions
             .SelectMany(definition => definition.Properties
-                .Where(property => MissingConcept(property, knownTypeSubjects) &&
+                .Where(property => MissingConceptReferences.IsMissing(property, knownTypeSubjects) &&
                     graph.MissingConceptReportingMembers.Contains(new() { Artifact = definition.Key, Name = property.Name }))
                 .Select(property => new { Artifact = definition, property.Type }))
             .ToArray();
@@ -209,9 +208,6 @@ public sealed class ScreenplayLowerer
 
         return [.. missing.Select(_ => Structural.ArtifactKey(_.Artifact.Key))];
     }
-
-    static bool MissingConcept(PropertyDefinition property, IReadOnlySet<string> knownTypeSubjects) =>
-        property.Type.Subject is { } subject && !knownTypeSubjects.Contains(subject.Value);
 
     static void ReportUnsupportedRelationships(ResolvedApplicationGraph graph, LoweringSink sink)
     {

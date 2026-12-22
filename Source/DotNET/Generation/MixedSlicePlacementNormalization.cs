@@ -30,10 +30,15 @@ public sealed record PlacementNormalizationRecord
 
 static class MixedSlicePlacementNormalization
 {
-    public static Result Apply(ResolvedArtifactPlacement[] placements, ResolvedArtifact[] artifacts, GenerationFact[] facts, List<GenerationDiagnostic> diagnostics)
+    public static Result Apply(
+        ResolvedArtifactPlacement[] placements,
+        ResolvedArtifact[] artifacts,
+        IReadOnlySet<ArtifactKey> omitted,
+        GenerationFact[] facts,
+        List<GenerationDiagnostic> diagnostics)
     {
         var validArtifacts = artifacts.Where(artifact => !artifact.IsConflicted).Select(artifact => artifact.Key).ToHashSet();
-        var entries = placements.Where(placement => !placement.IsConflicted && validArtifacts.Contains(placement.Artifact))
+        var entries = placements.Where(placement => !placement.IsConflicted && validArtifacts.Contains(placement.Artifact) && !omitted.Contains(placement.Artifact))
             .Select(Entry.From).Where(entry => IsKnownKind(entry.Final.SliceKind)).ToArray();
         var originalGroups = MixedGroups(entries).Where(group => group.Any(entry => entry.Fallback is not null)).ToArray();
         var opted = originalGroups.SelectMany(group => group).Where(entry => entry.Fallback is not null).Select(entry => entry.Resolved.Artifact).ToHashSet();

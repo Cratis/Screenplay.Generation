@@ -30,8 +30,13 @@ chain, and slice name. Backend scope does not separate groups, because a slice i
 `.play` has none. A command without a store and a read model in a named store can
 therefore be split from each other, and each keeps its own scope. An empty feature
 chain counts as `General`, the feature it is written to. An artifact that `.play`
-cannot represent, such as a document, only affects members of its own scope. Only
-groups containing more than one known slice kind are eligible:
+cannot represent, such as a document, only affects members of its own scope.
+An artifact omitted because one of its concept types cannot be written takes no
+part in splitting, in any scope. It keeps its original placement and does not
+rename the others. A kind that `.play` cannot represent still follows its own-scope
+rule even when a concept is also missing.
+
+Only groups containing more than one known slice kind are eligible:
 
 1. Replace each opted-in member's name with its supplied artifact-specific name,
    retaining the original name when the name is absent.

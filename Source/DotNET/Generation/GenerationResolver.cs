@@ -76,7 +76,9 @@ public sealed class GenerationResolver
             facts.OfType<SpecificationStepFact>(),
             facts.OfType<SpecificationValueFact>(),
             diagnostics);
-        var normalization = MixedSlicePlacementNormalization.Apply(placements, artifacts, facts, diagnostics);
+        var conceptOnlyMembers = TypeUseBindingPolicies.Members(facts);
+        var omitted = MissingConceptReferences.OmittedBeforeSplitting(artifacts, conceptRepresentations, conceptOnlyMembers);
+        var normalization = MixedSlicePlacementNormalization.Apply(placements, artifacts, omitted, facts, diagnostics);
         placements = normalization.Placements;
         var specifications = SpecificationAdmission.Admit(
             specificationFacts,
@@ -88,7 +90,7 @@ public sealed class GenerationResolver
 
         return new()
         {
-            ConceptOnlyMembers = TypeUseBindingPolicies.Members(facts),
+            ConceptOnlyMembers = conceptOnlyMembers,
             MissingConceptReportingMembers = TypeUseBindingPolicies.ReportingMembers(facts),
             BackendScopes = backendScopes,
             Artifacts = artifacts,
