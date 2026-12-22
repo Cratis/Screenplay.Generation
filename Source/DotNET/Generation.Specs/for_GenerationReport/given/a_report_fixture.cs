@@ -28,6 +28,7 @@ public class a_report_fixture : for_ScreenplayDefinitionGenerator.given.snapshot
     protected GenerationFact[] AllKinds(ArtifactKind? fileKind = null) =>
     [
         .. Enumeration("Open", "Closed"),
+        Validation("rule:status", SubjectOf("Concepts.Status"), "valid-status", "BeValidStatus", "Status is invalid"),
         new ArtifactFact
         {
             Id = new() { Value = "type:Contact" },
@@ -50,7 +51,8 @@ public class a_report_fixture : for_ScreenplayDefinitionGenerator.given.snapshot
         Relation(RelationshipKind.Returns, "GetAccount", "Account"),
         Relation(RelationshipKind.Builds, "UpdateAccount", "Account"),
         Relation(RelationshipKind.Consumes, "UpdateAccount", "Registered"),
-        .. RegistrationScenario()
+        .. RegistrationScenario(),
+        .. RegistrationValidation()
     ];
 
     protected GenerationFact[] Enumeration(params string[] values)
@@ -109,6 +111,43 @@ public class a_report_fixture : for_ScreenplayDefinitionGenerator.given.snapshot
             {
                 Id = new() { Value = "spec:registration:owner" }, Subject = SubjectOf("RegistrationScenario/value"), Evidence = evidence,
                 Definition = new() { Key = value, Kind = SpecificationValueKind.Text, Scalar = "Ada" }
+            }
+        ];
+    }
+
+    GenerationFact[] RegistrationValidation()
+    {
+        var target = new ArtifactKey { Kind = ArtifactKind.Command, Subject = SubjectOf("Register") };
+        var validator = SubjectOf("RegisterValidator");
+        var method = SubjectOf("RegisterHandler.Handle");
+        var evidence = EvidenceAt("RegisterValidator.cs", 1);
+        return
+        [
+            new ValidatorDeclarationFact
+            {
+                Id = new() { Value = "validator:register" }, Subject = validator, Evidence = evidence,
+                Definition = new()
+                {
+                    Validator = validator,
+                    Library = "fluentvalidation",
+                    Visibility = "public",
+                    Rules = [new() { RuleIdentity = "valid-owner", Member = "owner", Kind = ValidatorRuleKind.NamedPredicate, Predicate = "BeValidOwner", Message = "Owner is invalid" }]
+                }
+            },
+            new ValidatorApplicabilityFact
+            {
+                Id = new() { Value = "validator:register:applicability" }, Subject = validator, Evidence = evidence,
+                Definition = new() { Target = target, Validator = validator }
+            },
+            new EntryPointFact
+            {
+                Id = new() { Value = "validator:register:entry" }, Subject = method, Evidence = evidence,
+                Definition = new() { Artifact = target, Method = method }
+            },
+            new ValidationActivationFact
+            {
+                Id = new() { Value = "validator:register:activation" }, Subject = method, Evidence = evidence,
+                Definition = new() { EntryPoint = method, Library = "fluentvalidation", Visibilities = ["public"] }
             }
         ];
     }

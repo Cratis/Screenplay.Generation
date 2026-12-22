@@ -58,7 +58,9 @@ internal static partial class GenerationReportMeaningSchema
         Authored
     }
 
-    public static bool IsIdentifier(string segment) => AdapterContributionText.IsNormalized(segment, allowWhitespace: false) && Identifier().IsMatch(segment);
+    public static bool IsIdentifier(string segment, string kind) =>
+        AdapterContributionText.IsNormalized(segment, allowWhitespace: false) &&
+        (kind == "concept" ? ConceptIdentifier() : Identifier()).IsMatch(segment);
 
     public static ImmutableArray<GenerationReportMeaning> Canonicalize(ImmutableArray<GenerationReportMeaning> entries) =>
         [.. entries.OrderBy(entry => entry.Id, StringComparer.Ordinal).Select(entry => entry with
@@ -87,6 +89,9 @@ internal static partial class GenerationReportMeaningSchema
 
     [GeneratedRegex(@"\A[A-Za-z_]\w*\z", RegexOptions.NonBacktracking)]
     private static partial Regex Identifier();
+
+    [GeneratedRegex(@"\A\w+\z", RegexOptions.NonBacktracking)]
+    private static partial Regex ConceptIdentifier();
 
     static void Validate(GenerationReportMeaning entry, Action<string, string> refuse)
     {
@@ -130,7 +135,7 @@ internal static partial class GenerationReportMeaningSchema
         }
 
         var segments = entry.Id[prefix.Length..].Split('.');
-        return (sliceOwned ? segments.Length >= 4 : segments.Length == 1) && segments.All(IsIdentifier);
+        return (sliceOwned ? segments.Length >= 4 : segments.Length == 1) && segments.All(segment => IsIdentifier(segment, entry.Kind));
     }
 
     static void ValidateConceptValues(GenerationReportObjectValue definition, Action<string, string> refuse)

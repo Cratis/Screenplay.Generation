@@ -11,7 +11,7 @@ public class when_permuting_inputs : given.a_report_fixture
     void Because()
     {
         var second = new AdapterIdentity { Id = "adapter:second", Version = "2.0.0" };
-        var firstFacts = Event("AccountOpened", "Open");
+        GenerationFact[] firstFacts = [.. Event("AccountOpened", "Open"), .. AllKinds()];
         var secondFacts = Event("FundsDeposited", "Deposit", Property("amount", "Decimal"))
             .Select(fact => fact with { Evidence = fact.Evidence with { Adapter = second } }).ToArray();
         GenerationDiagnostic[] notes = [ContributionNote, ContributionNote with { Code = "TEST0002" }];

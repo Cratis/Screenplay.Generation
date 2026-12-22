@@ -68,7 +68,7 @@ public class when_writing_an_unsafe_report : given.a_report
         };
         var attributes = DefinitionOf(("name", Text("pii")));
         cases["empty-segment"] = WithMeaning(@event with { Id = "event:Accounts..Open.Registered" });
-        cases["invalid-identifier"] = WithMeaning(concept with { Id = "concept:9Email" });
+        cases["invalid-identifier"] = WithMeaning(@event with { Id = "event:Accounts.Opening.Open.9Registered" });
         cases["dotted-concept"] = WithMeaning(concept with { Id = "concept:Accounts.Email" });
         cases["colon-in-id"] = WithMeaning(concept with { Id = "concept:Accounts:Email" });
         cases["non-nfc-name"] = WithMeaning(Concept(DefinitionOf(("name", Text("Cafe\u0301")))));

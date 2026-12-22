@@ -14,6 +14,7 @@ public abstract record GenerationReportValue
 }
 
 /// <summary>An object keyed by ordinal member names.</summary>
+/// <remarks>Record equality compares the collection by reference, not by contents. Compare fingerprints or canonical bytes to compare meanings.</remarks>
 public sealed record GenerationReportObjectValue : GenerationReportValue
 {
     /// <summary>Gets the named members of the object.</summary>
@@ -22,6 +23,7 @@ public sealed record GenerationReportObjectValue : GenerationReportValue
 }
 
 /// <summary>An array whose order is defined by its declaration kind and member path.</summary>
+/// <remarks>Record equality compares the collection by reference, not by contents. Compare fingerprints or canonical bytes to compare meanings.</remarks>
 public sealed record GenerationReportArrayValue : GenerationReportValue
 {
     /// <summary>Gets the values in the array.</summary>

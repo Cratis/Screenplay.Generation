@@ -47,7 +47,7 @@ static class GenerationReportMeaningProjector
                 SliceKind = sliceKind,
                 Definition = definition
             },
-            scope.Append(name).All(GenerationReportMeaningSchema.IsIdentifier));
+            scope.Append(name).All(segment => GenerationReportMeaningSchema.IsIdentifier(segment, kind)));
 
     static GenerationReportObjectValue Concept(ConceptSyntax concept) => Define(
         ("type", Text(concept.Type)),
