@@ -29,9 +29,9 @@ static class DotNetAtomicEnumNominations
         return emission.ToContribution();
     }
 
-    // Optional elements lose the enum target in the compatibility view; optional collections retain it.
+    // The compatibility view keeps the enum target through at most one collection layer, so a wrapped element (E?, E[]) hides it.
     static bool CanNominate(ArtifactMemberTypeUseFact use) => !use.Definition.Type.Shape
-        .SkipWhile(kind => kind != TypeUseShapeKind.Collection).Contains(TypeUseShapeKind.Optional);
+        .SkipWhile(kind => kind != TypeUseShapeKind.Collection).Skip(1).Any(kind => kind != TypeUseShapeKind.Named);
 
     static bool IsUnscopedConcept(ArtifactDeclarationFact fact) =>
         fact.Definition.Artifact is { Kind: ArtifactKind.Concept, Scope: null };
