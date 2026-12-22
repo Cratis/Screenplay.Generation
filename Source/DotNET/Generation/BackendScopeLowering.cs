@@ -62,7 +62,7 @@ static class BackendScopeLowering
         Structural.SemanticKey(
             "backend-output",
             placement.Module,
-            Structural.SemanticKey("features", placement.Features.Count == 0 ? ["General"] : [.. placement.Features]),
+            Structural.SemanticKey("features", [.. SliceLowering.FeaturesOf(placement)]),
             placement.Slice,
             artifact.Key.Kind.ToString(),
             artifact.Variants[0].Definition.Name);

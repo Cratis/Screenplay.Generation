@@ -17,7 +17,7 @@ internal static class SliceLowering
         foreach (var artifact in artifacts)
         {
             var feature = root;
-            foreach (var namePart in FeaturesOf(artifact))
+            foreach (var namePart in FeaturesOf(artifact.Placement))
             {
                 feature = feature.Feature(namePart);
             }
@@ -29,7 +29,7 @@ internal static class SliceLowering
     }
 
     public static IEnumerable<ArtifactDefinition> TypeReferenceOwners(IReadOnlyList<PlacedArtifact> artifacts, LoweringContext context) =>
-        artifacts.GroupBy(_ => (_.Placement.Module, Feature: Structural.SemanticKey("features", [.. FeaturesOf(_)]), _.Placement.Slice))
+        artifacts.GroupBy(_ => (_.Placement.Module, Feature: Structural.SemanticKey("features", [.. FeaturesOf(_.Placement)]), _.Placement.Slice))
             .Where(group => KindProblem(group.Key.Slice, SliceKinds(group)) is null)
             .SelectMany(group => group)
             .Select(_ => _.Definition)
@@ -40,8 +40,8 @@ internal static class SliceLowering
                 _ => false
             });
 
-    static IReadOnlyList<string> FeaturesOf(PlacedArtifact artifact) =>
-        artifact.Placement.Features.Count == 0 ? ["General"] : artifact.Placement.Features;
+    internal static IReadOnlyList<string> FeaturesOf(ArtifactPlacement placement) =>
+        placement.Features.Count == 0 ? ["General"] : placement.Features;
 
     static GenerationSliceKind[] SliceKinds(IEnumerable<PlacedArtifact> artifacts) =>
         [.. artifacts.Select(_ => _.Placement.SliceKind).Distinct().Order()];
