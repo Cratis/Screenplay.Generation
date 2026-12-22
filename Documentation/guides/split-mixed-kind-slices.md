@@ -25,9 +25,13 @@ blank names, and checks nested evidence just like fact evidence.
 
 ## Understand the two stages
 
-Generation groups effective, unconflicted placements by backend scope, module,
-complete feature chain, and slice name. Only groups containing more than one
-known slice kind are eligible:
+Generation groups effective, unconflicted placements by module, complete feature
+chain, and slice name. Backend scope does not separate groups, because a slice in
+`.play` has none. A command without a store and a read model in a named store can
+therefore be split from each other, and each keeps its own scope. An empty feature
+chain counts as `General`, the feature it is written to. An artifact that `.play`
+cannot represent, such as a document, only affects members of its own scope. Only
+groups containing more than one known slice kind are eligible:
 
 1. Replace each opted-in member's name with its supplied artifact-specific name,
    retaining the original name when the name is absent.
