@@ -34,8 +34,8 @@ public class and_the_yield_is_recorded : given.a_composite_and_a_concept
 
     [Fact] void should_retain_withdrawn_facts_and_their_evidence_as_provenance() => _result.AdapterRun!.Facts
         .Where(record => record.Disposition == GenerationFactDisposition.ProvenanceOnly && _withdrawn.Any(fact => fact.Id == record.Fact.Id))
-        .Select(record => AdapterRunProjection(record.Fact)).Order(StringComparer.Ordinal)
-        .ShouldEqual(_withdrawn.Select(AdapterRunProjection).Order(StringComparer.Ordinal));
+        .Select(record => Structural.Fact(record.Fact)).Order(StringComparer.Ordinal)
+        .ShouldEqual(_withdrawn.Select(Structural.Fact).Order(StringComparer.Ordinal));
     [Fact] void should_record_the_withdrawn_facts_and_the_concept_declaration() => _rule.Inputs.Select(id => id.Value).Order(StringComparer.Ordinal)
         .ShouldEqual(_withdrawn.Select(fact => fact.Id.Value).Append(_conceptDeclaration.Value).Order(StringComparer.Ordinal));
     [Fact] void should_version_the_rule() => _rule.Rule.Version.ShouldEqual("1.0.0");

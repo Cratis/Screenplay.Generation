@@ -28,9 +28,16 @@ public class and_another_adapter_declares_the_concept : given.a_composite_and_a_
     [Fact] void should_bind_the_member_to_the_concept_and_keep_its_shape() =>
         (Member(_forward).Type.Subject, Member(_forward).Type.TargetArtifactKind, Member(_forward).Type.IsOptional, Member(_forward).Type.IsCollection)
             .ShouldEqual((Target, (ArtifactKind?)ArtifactKind.Concept, true, true));
-    [Fact] void should_not_report_composite_or_binding_errors() => _forward.Diagnostics.Any(diagnostic => diagnostic.Code is
-        GenerationDiagnosticCodes.ConflictingCompositeTypeName or GenerationDiagnosticCodes.ConflictingTypeUseTarget or
-        GenerationDiagnosticCodes.IncompleteArtifactMember or GenerationDiagnosticCodes.OmittedGenerationFact).ShouldBeFalse();
+    [Fact] void should_not_report_composite_or_binding_errors() => _forward.Diagnostics
+        .Select(diagnostic => diagnostic.Code)
+        .Intersect(
+        [
+            GenerationDiagnosticCodes.ConflictingCompositeTypeName,
+            GenerationDiagnosticCodes.ConflictingTypeUseTarget,
+            GenerationDiagnosticCodes.IncompleteArtifactMember,
+            GenerationDiagnosticCodes.OmittedGenerationFact
+        ])
+        .ShouldBeEmpty();
     [Fact] void should_keep_identical_source() => _reverse.Source.ShouldEqual(_forward.Source);
     [Fact] void should_keep_identical_diagnostics() => AdapterRunProjection(_reverse.Diagnostics).ShouldEqual(AdapterRunProjection(_forward.Diagnostics));
     [Fact] void should_keep_identical_fact_dispositions() => AdapterRunProjection(_reverse.AdapterRun!.Facts).ShouldEqual(AdapterRunProjection(_forward.AdapterRun!.Facts));

@@ -24,13 +24,14 @@ public class and_nested_composites_are_only_reachable_through_it : given.a_compo
         var (leafDeclaration, leafUse) = Field(sharedLeaf, "value", "Int");
         var (unrelatedDeclaration, unrelatedUse) = Field(unrelated, "value", "Int");
         contact = WithReference(WithReference(contact, shared), sharedLeaf);
-        _result = Generate(
+        GenerationFact[] application =
         [
             .. Owner(), .. Event("SharedRecorded", "Recording", Property("shared", "Shared", shared.Subject)),
             contact, rootDeclaration, rootUse, nested, nestedDeclaration, nestedUse, cycleStart, startDeclaration, startUse,
             cycleEnd, endDeclaration, endUse, shared, sharedDeclaration, sharedUse, sharedLeaf, leafDeclaration, leafUse,
             unrelated, unrelatedDeclaration, unrelatedUse
-        ], ConceptFacts());
+        ];
+        _result = Generate(application, ConceptFacts());
     }
 
     [Fact] void should_only_keep_nested_types_reachable_from_retained_owners_and_preexisting_orphans() =>
