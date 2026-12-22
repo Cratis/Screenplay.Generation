@@ -1,0 +1,10 @@
+domain Banking
+
+module Accounts
+
+  feature Accounts
+
+    slice StateChange Open
+
+      event AccountOpened
+        file Accounts/Open/AccountOpened.cs
