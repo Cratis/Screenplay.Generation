@@ -1,6 +1,8 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Collections.Immutable;
+
 namespace Cratis.Screenplay.Generation.for_GenerationReportWriter.given;
 
 public class a_report : Specification
@@ -61,6 +63,30 @@ public class a_report : Specification
             Projects = [new() { Id = "Shop" }]
         };
     }
+
+    protected static GenerationReport WithMeaning(params GenerationReportMeaning[] meaning)
+    {
+        var report = Create();
+        return report with
+        {
+            Meaning = [.. meaning],
+            Fingerprints = report.Fingerprints with { Semantic = new() { Algorithm = "meaning-jcs-sha256", Version = 1, Value = new('d', 64) } }
+        };
+    }
+
+    protected static GenerationReportMeaning Concept(params GenerationReportObjectValue[] attributes) => new()
+    {
+        Id = "concept:Email",
+        Kind = "concept",
+        Definition = DefinitionOf(("type", Text("String")), ("attributes", ItemsOf(attributes)), ("validations", ItemsOf([])))
+    };
+
+    protected static GenerationReportObjectValue DefinitionOf(params (string Name, GenerationReportValue Value)[] members) =>
+        new() { Members = members.ToImmutableSortedDictionary(member => member.Name, member => member.Value, StringComparer.Ordinal) };
+
+    protected static GenerationReportArrayValue ItemsOf(params GenerationReportValue[] items) => new() { Items = [.. items] };
+
+    protected static GenerationReportTextValue Text(string value) => new() { Value = value };
 
     static GenerationReportFact RepresentedFact(GenerationReportFact fact, GenerationReportIdentity arc) => fact with
     {

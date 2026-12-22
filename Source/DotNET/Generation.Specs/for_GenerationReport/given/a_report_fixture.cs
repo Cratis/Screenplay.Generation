@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.Text;
+using System.Text.Json;
 
 namespace Cratis.Screenplay.Generation.for_GenerationReport.given;
 
@@ -21,6 +22,96 @@ public class a_report_fixture : for_ScreenplayDefinitionGenerator.given.snapshot
         Adapter,
         [.. Event("AccountOpened", "Open"), .. LegacyDocument(id, Document, line)],
         [ContributionNote with { Facts = [new FactId { Value = "event:AccountOpened" }] }]));
+
+    protected AdapterRunSnapshot WithFacts(params GenerationFact[] facts) => Snapshot(Completed(Adapter, facts));
+
+    protected GenerationFact[] AllKinds(ArtifactKind? fileKind = null) =>
+    [
+        .. Enumeration("Open", "Closed"),
+        new ArtifactFact
+        {
+            Id = new() { Value = "type:Contact" },
+            Subject = SubjectOf("Contact"),
+            Evidence = EvidenceAt("Contact.cs", 1),
+            Definition = new()
+            {
+                Key = new() { Kind = ArtifactKind.CompositeType, Subject = SubjectOf("Contact") },
+                Name = "Contact",
+                Properties = [Property("email", "String")]
+            }
+        },
+        .. Artifact(ArtifactKind.Command, "Register", "Register", GenerationSliceKind.StateChange, 1, fileKind == ArtifactKind.Command ? "Register.cs" : null, "Registers the account", Property("owner", "String")),
+        .. Artifact(ArtifactKind.Event, "Registered", "Register", GenerationSliceKind.StateChange, 2, properties: [Property("contact", "Contact", SubjectOf("Contact"))]),
+        .. Artifact(ArtifactKind.ReadModel, "Account", "View", GenerationSliceKind.StateView, 3, properties: [Property("owner", "String")]),
+        .. Artifact(ArtifactKind.Query, "GetAccount", "View", GenerationSliceKind.StateView, 4, fileKind == ArtifactKind.Query ? "GetAccount.cs" : null, properties: [Property("owner", "String")]),
+        .. Artifact(ArtifactKind.Reducer, "UpdateAccount", "View", GenerationSliceKind.StateView, 5, fileKind == ArtifactKind.Reducer ? "UpdateAccount.cs" : null),
+        Relation(RelationshipKind.Produces, "Register", "Registered"),
+        Relation(RelationshipKind.Reads, "Register", "Account", sourceMember: "owner"),
+        Relation(RelationshipKind.Returns, "GetAccount", "Account"),
+        Relation(RelationshipKind.Builds, "UpdateAccount", "Account"),
+        Relation(RelationshipKind.Consumes, "UpdateAccount", "Registered"),
+        .. RegistrationScenario()
+    ];
+
+    protected GenerationFact[] Enumeration(params string[] values)
+    {
+        var (subject, facts) = Concept("Status", GenerationPrimitiveKind.Text);
+        var representation = (ConceptRepresentationFact)facts[1];
+        return
+        [
+            facts[0],
+            representation with
+            {
+                Definition = new() { Concept = subject, Kind = ConceptRepresentationKind.Enumeration, EnumerationValues = values, EnumerationNumbers = [2, 7] }
+            }
+        ];
+    }
+
+    protected static JsonElement Meaning(GenerationReportResult result)
+    {
+        using var document = JsonDocument.Parse(Json(result));
+        return document.RootElement.GetProperty("meaning").Clone();
+    }
+
+    protected static string? Semantic(GenerationReportResult result)
+    {
+        using var document = JsonDocument.Parse(Json(result));
+        return document.RootElement.GetProperty("fingerprints").GetProperty("semantic").GetProperty("value").GetString();
+    }
+
+    GenerationFact[] RegistrationScenario()
+    {
+        var subject = SubjectOf("RegistrationScenario");
+        var scenario = new SpecificationScenarioKey { Scenario = subject };
+        var step = new SpecificationStepKey { Scenario = scenario, Index = 0 };
+        var rejection = new SpecificationStepKey { Scenario = scenario, Index = 1 };
+        var value = new SpecificationValueKey { Step = step, Path = ["owner"] };
+        var command = new ArtifactKey { Subject = SubjectOf("Register"), Kind = ArtifactKind.Command };
+        var evidence = EvidenceAt("RegistrationScenario.cs", 1);
+        return
+        [
+            new SpecificationScenarioFact
+            {
+                Id = new() { Value = "spec:registration" }, Subject = subject, Evidence = evidence,
+                Definition = new() { Key = scenario, Name = "Registration", TargetArtifact = command, Steps = [step, rejection] }
+            },
+            new SpecificationStepFact
+            {
+                Id = new() { Value = "spec:registration:when" }, Subject = SubjectOf("RegistrationScenario/step"), Evidence = evidence,
+                Definition = new() { Key = step, Phase = SpecificationStepPhase.When, Kind = SpecificationStepKind.Command, Artifact = command, Values = [value] }
+            },
+            new SpecificationStepFact
+            {
+                Id = new() { Value = "spec:registration:then" }, Subject = SubjectOf("RegistrationScenario/rejection"), Evidence = evidence,
+                Definition = new() { Key = rejection, Phase = SpecificationStepPhase.Then, Kind = SpecificationStepKind.Error, ErrorMessage = "Already registered" }
+            },
+            new SpecificationValueFact
+            {
+                Id = new() { Value = "spec:registration:owner" }, Subject = SubjectOf("RegistrationScenario/value"), Evidence = evidence,
+                Definition = new() { Key = value, Kind = SpecificationValueKind.Text, Scalar = "Ada" }
+            }
+        ];
+    }
 
     protected static string Json(GenerationReportResult result) => Encoding.UTF8.GetString(result.CanonicalBytes.AsSpan());
 

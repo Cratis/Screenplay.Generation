@@ -28,7 +28,7 @@ public class when_generating_a_report : given.a_report_fixture
     [Fact] void should_return_the_same_definition_as_generate() => DefinitionOf(_result.Definition).ShouldEqual(DefinitionOf(_ordinary));
     [Fact] void should_return_no_refusals() => _result.Refusals.ShouldBeEmpty();
 
-    [Fact] void should_write_the_schema_and_version() => _schema.ShouldEqual(("cratis.screenplay.generation.report", "0.1"));
+    [Fact] void should_write_the_schema_and_version() => _schema.ShouldEqual(("cratis.screenplay.generation.report", "0.2"));
 
     [Fact] void should_mark_the_event_artifact_represented() => FactOf("event:AccountOpened").Disposition.ShouldEqual(GenerationReportDisposition.Represented);
     [Fact] void should_mark_the_legacy_document_not_represented() => FactOf("legacy-1").Disposition.ShouldEqual(GenerationReportDisposition.NotRepresented);

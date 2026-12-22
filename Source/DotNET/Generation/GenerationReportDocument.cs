@@ -21,6 +21,7 @@ static class GenerationReportDocumentMapping
             adapter => adapter.Id,
             adapter => adapter.Version),
         Facts = [.. report.Facts.Select(Canonicalize).OrderBy(fact => fact.Id, StringComparer.Ordinal)],
+        Meaning = GenerationReportMeaningSchema.Canonicalize(report.Meaning),
         Observations = Entries(report.Observations.Select(Canonicalize), observation => Observation(observation, true), observation => observation.Id),
         Projects = [.. report.Projects.DistinctBy(project => project.Id, StringComparer.Ordinal).OrderBy(project => project.Id, StringComparer.Ordinal)],
         Rules =
@@ -51,12 +52,20 @@ static class GenerationReportDocumentMapping
         ("facts", Array(report.Facts, Fact)),
         ("fingerprints", Object(
             ("generatedSource", Fingerprint(report.Fingerprints.GeneratedSource)),
-            ("realization", Fingerprint(report.Fingerprints.Realization)))),
+            ("realization", Fingerprint(report.Fingerprints.Realization)),
+            ("semantic", report.Fingerprints.Semantic is { } semantic ? Fingerprint(semantic) : null))),
+        ("meaning", report.Fingerprints.Semantic is null ? null : Meaning(report)),
         ("observations", Array(report.Observations, observation => Observation(observation, true))),
         ("projects", Array(report.Projects, Project)),
         ("rules", Array(report.Rules, Rule)),
         ("schema", StringLiteral(report.Schema)),
         ("schemaVersion", StringLiteral(report.SchemaVersion)));
+
+    public static Value Meaning(GenerationReport report) => Array(report.Meaning, entry => Object(
+        ("id", StringLiteral(entry.Id)),
+        ("kind", StringLiteral(entry.Kind)),
+        ("sliceKind", entry.SliceKind is { } kind ? StringLiteral(kind) : null),
+        ("definition", MeaningValue(entry.Definition))));
 
     public static Value Realization(GenerationReport report) => Object(
         ("adapters", Array(report.Adapters, Adapter)),

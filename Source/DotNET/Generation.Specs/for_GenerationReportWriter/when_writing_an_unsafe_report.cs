@@ -27,6 +27,7 @@ public class when_writing_an_unsafe_report : given.a_report
                 Fingerprints = report.Fingerprints with { GeneratedSource = report.Fingerprints.GeneratedSource with { Value = new('g', 64) } }
             }
         };
+        AddMeaningCases(cases);
         _exceptions = cases.ToDictionary(entry => entry.Key, entry => Catch.Exception<ArgumentException>(() => GenerationReportWriter.Write(entry.Value)), StringComparer.Ordinal);
     }
 
@@ -37,6 +38,58 @@ public class when_writing_an_unsafe_report : given.a_report
     [InlineData("unknown-enum", GenerationDiagnosticCodes.UnclassifiedReportValue)]
     [InlineData("range-below-one", GenerationDiagnosticCodes.UnclassifiedReportValue)]
     [InlineData("bad-fingerprint-hex", GenerationDiagnosticCodes.UnclassifiedReportValue)]
+    [InlineData("empty-segment", GenerationDiagnosticCodes.UnsafeReportValue)]
+    [InlineData("invalid-identifier", GenerationDiagnosticCodes.UnsafeReportValue)]
+    [InlineData("dotted-concept", GenerationDiagnosticCodes.UnsafeReportValue)]
+    [InlineData("colon-in-id", GenerationDiagnosticCodes.UnsafeReportValue)]
+    [InlineData("non-nfc-name", GenerationDiagnosticCodes.UnsafeReportValue)]
+    [InlineData("untrimmed-type", GenerationDiagnosticCodes.UnsafeReportValue)]
+    [InlineData("untrimmed-slice-kind", GenerationDiagnosticCodes.UnsafeReportValue)]
+    [InlineData("lone-surrogate", GenerationDiagnosticCodes.UnsafeReportValue)]
+    [InlineData("duplicate-meaning", GenerationDiagnosticCodes.DuplicateReportIdentity)]
+    [InlineData("duplicate-attribute-name", GenerationDiagnosticCodes.DuplicateReportIdentity)]
+    [InlineData("duplicate-enum-name", GenerationDiagnosticCodes.DuplicateReportIdentity)]
+    [InlineData("unknown-kind", GenerationDiagnosticCodes.UnclassifiedReportValue)]
+    [InlineData("missing-slice-kind", GenerationDiagnosticCodes.UnclassifiedReportValue)]
+    [InlineData("extra-slice-kind", GenerationDiagnosticCodes.UnclassifiedReportValue)]
+    [InlineData("unknown-member", GenerationDiagnosticCodes.UnclassifiedReportValue)]
+    [InlineData("unclassified-array", GenerationDiagnosticCodes.UnclassifiedReportValue)]
+    [InlineData("missing-semantic", GenerationDiagnosticCodes.UnclassifiedReportValue)]
     void should_refuse_with_the_expected_code(string fixture, string code) =>
         (_exceptions[fixture]?.Message.Contains(code, StringComparison.Ordinal) ?? false).ShouldBeTrue();
+
+    static void AddMeaningCases(Dictionary<string, GenerationReport> cases)
+    {
+        var concept = Concept();
+        var @event = new GenerationReportMeaning
+        {
+            Id = "event:Accounts.Opening.Open.Registered", Kind = "event", SliceKind = "stateChange",
+            Definition = DefinitionOf(("properties", ItemsOf([])))
+        };
+        var attributes = DefinitionOf(("name", Text("pii")));
+        cases["empty-segment"] = WithMeaning(@event with { Id = "event:Accounts..Open.Registered" });
+        cases["invalid-identifier"] = WithMeaning(concept with { Id = "concept:9Email" });
+        cases["dotted-concept"] = WithMeaning(concept with { Id = "concept:Accounts.Email" });
+        cases["colon-in-id"] = WithMeaning(concept with { Id = "concept:Accounts:Email" });
+        cases["non-nfc-name"] = WithMeaning(Concept(DefinitionOf(("name", Text("Cafe\u0301")))));
+        cases["untrimmed-type"] = WithMeaning(concept with { Definition = SetMember(concept, "type", Text(" String")) });
+        cases["untrimmed-slice-kind"] = WithMeaning(@event with { SliceKind = " stateChange" });
+        cases["lone-surrogate"] = WithMeaning(Concept(DefinitionOf(("name", Text("pii")), ("reason", Text("\ud800")))));
+        cases["duplicate-meaning"] = WithMeaning(concept, concept);
+        cases["duplicate-attribute-name"] = WithMeaning(Concept(attributes, DefinitionOf(("name", Text("pii")), ("reason", Text("different")))));
+        var enumName = DefinitionOf(("name", Text("open")));
+        cases["duplicate-enum-name"] = WithMeaning(concept with
+        {
+            Definition = DefinitionOf(("type", Text("Enum")), ("values", ItemsOf(enumName, enumName)), ("attributes", ItemsOf([])), ("validations", ItemsOf([])))
+        });
+        cases["unknown-kind"] = WithMeaning(concept with { Kind = "unknown", Id = "unknown:Email" });
+        cases["missing-slice-kind"] = WithMeaning(@event with { SliceKind = null });
+        cases["extra-slice-kind"] = WithMeaning(concept with { SliceKind = "stateView" });
+        cases["unknown-member"] = WithMeaning(concept with { Definition = SetMember(concept, "file", Text("Email.cs")) });
+        cases["unclassified-array"] = WithMeaning(concept with { Definition = SetMember(concept, "type", ItemsOf([])) });
+        cases["missing-semantic"] = Create() with { Meaning = [concept] };
+    }
+
+    static GenerationReportObjectValue SetMember(GenerationReportMeaning entry, string name, GenerationReportValue value) =>
+        entry.Definition with { Members = entry.Definition.Members.SetItem(name, value) };
 }

@@ -75,6 +75,14 @@ sealed class GenerationReportValidator(GenerationReport report)
 
         Fingerprint(report.Fingerprints.GeneratedSource, "fingerprints.generatedSource");
         Fingerprint(report.Fingerprints.Realization, "fingerprints.realization");
+        if (report.Fingerprints.Semantic is { } semantic)
+        {
+            Fingerprint(semantic, "fingerprints.semantic");
+            Classified(semantic.Algorithm == GenerationReportProjector.SemanticAlgorithm, "fingerprints.semantic.algorithm");
+            Classified(semantic.Version == 1, "fingerprints.semantic.version");
+        }
+
+        GenerationReportMeaningSchema.Validate(report, (code, path) => Refuse(code, path));
         return AdapterRunCanonicalizer.Diagnostics(_refusals);
     }
 

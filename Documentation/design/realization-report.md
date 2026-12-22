@@ -3,7 +3,7 @@ title: Realization and provenance report (design proposal)
 description: Proposed wire schema, canonical serialization, fingerprints and compatibility policy for the deterministic realization report tracked in Screenplay.Generation#24.
 ---
 
-This page proposes a design for review. Nothing in it is implemented yet. It covers issue #24 and is meant to be approved by the owner before any report code is written, because the report publishes a wire schema. Every type marked **proposed** does not exist yet. Every other type or file it names exists on `main`.
+The realization and provenance report (slice 1) and represented meaning and its fingerprint (slice 2a) are implemented. The current preview schema version is `0.2`. Fact-to-meaning links and their disposition invariant (slice 2b), and the JSON Schema and conformance vectors needed for `1.0` (slice 3), are still proposed.
 
 ## Purpose and non-goals
 
@@ -93,8 +93,8 @@ Package versions are not in the document. The `generation` and `screenplay` pack
 | --- | --- | --- |
 | `adapters` | array of adapter | Every `AdapterRunRecord`, whether considered, probed, executed or not |
 | `facts` | array of fact | The normative roster: the final direct records plus derived records, each exactly once |
-| `fingerprints` | object | `generatedSource`, `realization` and `semantic`, each a fingerprint object |
-| `meaning` | array of meaning | Represented portable business semantics only |
+| `fingerprints` | object | `generatedSource` and `realization`, each a fingerprint object, plus `semantic` when meaning is present |
+| `meaning` | optional array of meaning | Represented portable business semantics from verified syntax only |
 | `observations` | array of observation | Diagnostics projected without prose |
 | `projects` | array of project | The distinct `SourceFileIdentity.Project` values that the report references |
 | `rules` | array of rule | Every `GenerationDerivationRuleRecord` |
@@ -185,18 +185,35 @@ Optional members are omitted when they are absent. Collections are always presen
   - `startLine`, `startColumn`, `endLine` and `endColumn` are 1-based integers.
   - `SourceRange.Path`, the display path, is never written.
 - **meaning** has these members:
-  - `kind` is one of `concept`, `command`, `event`, `query`, `readModel`, `reducer` or `specification`. These are the kinds Generation lowers today (`LoweringSupport.CanLower`, `ConceptLowering`, `SpecificationSyntaxLowerer`).
+  - `kind` is one of `concept`, `type` (composite type), `command`, `event`, `query`, `readModel`, `reducer` or `specification`. These are the kinds Generation lowers today (`LoweringSupport.CanLower`, `ConceptLowering`, `SpecificationSyntaxLowerer`).
   - Slice-owned kinds have a required `sliceKind` member (`stateChange`, `stateView`, `automation` or `translate`, from `SliceSyntax.Type`). `SliceLowering.BuildModule` emits the slice kind separately from the slice name, and the id contains only the name. A change to the kind alone therefore still changes the meaning.
-  - `id` is `<kind>:<scope>.<Name>`. For slice-owned kinds, `<scope>` is `<Module>[.<Feature>...].<Slice>`. Concepts are application-level (`ScreenplayLowerer.Lower` puts them on `ApplicationSyntax`, not in a module), so a concept id is `concept:<Name>` and has no scope.
+  - `id` is `<kind>:<scope>.<Name>`. For slice-owned kinds, `<scope>` is `<Module>.<Feature>[.<Feature>...].<Slice>`. Concepts and composite types are application-level: `concept:<Name>` and `type:<Name>` have no scope.
   - Every segment must be a Screenplay identifier containing no `.` or `:`. Otherwise emission is refused. Two declarations with the same id also cause a refusal.
   - `definition` is an immutable value tree (`GenerationReportValue`).
-  - The meaning is projected from the verified, lowered `ApplicationSyntax`. Every `FileReferenceSyntax` and syntax location is dropped. Wrappers that exist only because of a file are dropped too:
+  - The meaning is projected from the verified, lowered `ApplicationSyntax`. Descriptions are authoring prose, not meaning. The domain name is also excluded: it comes from the caller's `ScreenplayGenerationOptions.Domain`, not from facts, and meaning ids start at the module. Renaming the domain changes `generatedSource`, not `semantic`.
+  - Every `FileReferenceSyntax` and syntax location is dropped. Wrappers that exist only because of a file are dropped too:
     - The query `PerformerSyntax`, which `ArtifactLowering.BuildQuery` creates only when `ArtifactDefinition.File` is set.
     - The command `HandlerSyntax`, which `ArtifactLowering.BuildCommand` creates only when there is a file, and only when there are no declarative produces or there is imperative production.
     - The file on each `ReducerRuleSyntax`. The rule itself is kept.
   - Whether a declaration is realized by a file is a realization fact, not meaning. Imperative production that is lowered only through the handler therefore shows up as facts with disposition `represented` and no meaning link. Decision 11 keeps it out of meaning rather than adding a file-free `imperative: true` flag. Meaning entries never contain a `SubjectId`, `FactId`, adapter, file or evidence.
-  - Every array inside `definition` is declared either ordered or set-like (see the next section). The writer refuses an array that the schema does not classify. The full field list for each kind is fixed, together with the conformance vectors, in the meaning-projector wave.
-  - Linking a fact to a meaning entry needs an internal addition to `ScreenplayLoweringCoverage` that records the declaration produced for each lowered key.
+  - Every array inside `definition` is declared either ordered or set-like (see the next section). The writer refuses an array that the schema does not classify. The field list is below.
+  - A verified report includes `meaning` (possibly empty) and `fingerprints.semantic`. If the generated document does not compile or its round trip is unstable, both members are omitted; the report still includes the verification observations. A verification warning alone does not omit either member.
+  - Linking a fact to a meaning entry is proposed for slice 2b.
+
+| Kind | `definition` members |
+| --- | --- |
+| `concept` | `type`, enum-only `values` (`{name, number?}`), `attributes` (`{name, reason?}`), `validations` |
+| `type`, `event`, `readModel` | `properties` |
+| `command` | `properties`, `validations`, `produces` (`{event}`), `reads` (`{readModel, sourceMember?}`) |
+| `query` | `returns` (type use), optional `by` (parameter), `parameters` |
+| `reducer` | `readModel`, `rules` (`{event}`) |
+| `specification` | `steps` |
+
+A type use has `type` and, when true, `collection` and `optional`. A property or parameter adds `name`; a property also includes `identifier` when true. Validations are `{property, predicate, message?}`. Event and read model references retain their syntax names, not guessed ids.
+
+Specification steps have `phase` and `kind` (`event`, `readModel`, `command`, `query` or `error`), with `artifact`, `eventSource`, `values`, `arguments`, `results` or `error` as applicable. `values` and `arguments` contain `{name, value}` mappings; each result is `{values}`. An event source or mapped value is a literal `{kind, value?}`. The literal kinds are `text`, `number`, `boolean` and `null`; `null` omits `value`. Number values are invariant-culture strings, so encoding the projected value does not introduce additional numeric rounding.
+
+Names, type names and slice kinds must be normalized. Attribute reasons, validation predicates and messages, expected errors, and text literals are authored content. They may be empty, untrimmed or multi-line; the writer escapes them without normalization. Lone surrogates are refused in all text.
 
 ### Example
 
@@ -291,14 +308,14 @@ The writer refuses any array this table does not classify. Changing a classifica
 | `meaning` | Set: `id` | Refuse |
 | `observations` | Set: `id` | Collapse (identical canonical content, including `producer`) |
 | `meaning[].definition.properties`, and query `parameters` | Ordered: authored member order. `Canonical.Artifact` keeps `ArtifactDefinition.Properties` in order. | Kept |
-| `meaning[].definition.produces` (command) | Set: event id (`ArtifactLowering.BuildCommand` sorts them) | Collapse |
-| `meaning[].definition.reads` (command) | Set: `readModel` id, then `sourceMember` (absent sorts first). `LoweringContext.RelationshipsFrom` orders them by relationship key, not by authored order. | Collapse |
-| `meaning[].definition.rules` (reducer) | Set: event id (`ArtifactLowering.BuildReducer` sorts and de-duplicates them) | Collapse |
+| `meaning[].definition.produces` (command) | Set: event name (`ArtifactLowering.BuildCommand` sorts them) | Collapse |
+| `meaning[].definition.reads` (command) | Set: `readModel` name, then `sourceMember` (absent sorts first). `LoweringContext.RelationshipsFrom` orders them by relationship key, not by authored order. | Collapse |
+| `meaning[].definition.rules` (reducer) | Set: event name (`ArtifactLowering.BuildReducer` sorts and de-duplicates them) | Collapse |
 | `meaning[].definition.values` (enum concept) | Ordered: declaration order (`ConceptRepresentationDefinition.EnumerationValues`). Each entry is `{name, number?}`, so `EnumerationNumbers` is paired with its value by index rather than kept as a parallel array. | Refuse a duplicate name |
 | `meaning[].definition.attributes` (concept) | Set: attribute name (`ConceptLowering` sorts them) | Refuse |
-| `meaning[].definition.validations` (concept) | Set: rule identity (`ConceptLowering` sorts them) | Refuse |
-| `meaning[].definition.scenarios` (specification) | Set: scenario name | Refuse |
-| `meaning[].definition.scenarios[].steps`, and nested specification values | Ordered: given, when and then sequence, and authored value order | Kept |
+| `meaning[].definition.validations` (concept and command) | Set: `property`, `predicate`, then `message` (absent first) | Tie-break by bytes |
+| `meaning[].definition.steps` (specification) | Ordered: given events, given read models, when, then events, then read models, then queries, then errors; list order within each group | Kept |
+| Step `values`, `arguments`, `results`, and result `values` | Ordered: retain syntax order | Kept |
 
 Two observations from the same producer that differ only in their message have the same `id` and collapse to one. The prose is still available in `GenerationReportResult.Presentation`.
 
@@ -336,7 +353,8 @@ None of the following is an input to the semantic fingerprint. Each one moves it
 - Changing `FactId` or `SubjectId` values, such as renaming a namespace or project, when the Screenplay declaration identity stays the same.
 - Changing derivation rule versions without a change in output.
 - Adding or removing facts with purpose `realization` or `uncertain`, or facts with disposition `reportOnly`.
-- Changing diagnostic prose, or upgrading the Generation package.
+- Changing descriptions, diagnostic prose, or upgrading the Generation package.
+- Renaming the caller-supplied domain (`ScreenplayGenerationOptions.Domain`). That changes `generatedSource`, not `semantic`.
 
 The semantic fingerprint moves exactly when the `meaning` array changes: a represented declaration changes, appears or disappears. Equal semantic fingerprints do not mean that two runs are equally complete. Losses and dispositions remain visible in the realization section.
 

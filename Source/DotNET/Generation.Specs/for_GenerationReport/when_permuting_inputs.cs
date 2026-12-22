@@ -23,4 +23,5 @@ public class when_permuting_inputs : given.a_report_fixture
 
     [Fact] void should_produce_identical_canonical_bytes() => (_forward.Report is not null && _forward.CanonicalBytes.AsSpan().SequenceEqual(_reverse.CanonicalBytes.AsSpan())).ShouldBeTrue();
     [Fact] void should_produce_identical_fingerprints() => Fingerprints(_reverse).ShouldEqual(Fingerprints(_forward));
+    [Fact] void should_keep_the_meaning() => Meaning(_reverse).GetRawText().ShouldEqual(Meaning(_forward).GetRawText());
 }

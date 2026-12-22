@@ -11,6 +11,9 @@ namespace Cratis.Screenplay.Generation;
 
 static class GenerationReportProjector
 {
+    public const string SemanticAlgorithm = "meaning-jcs-sha256";
+
+    const string SemanticPrefix = "cratis.screenplay.generation.meaning/1\n";
     const string RealizationAlgorithm = "realization-jcs-sha256";
     const string SourceAlgorithm = "play-utf8-sha256";
     const string RealizationPrefix = "cratis.screenplay.generation.realization/1\n";
@@ -28,16 +31,24 @@ static class GenerationReportProjector
         var refusals = ImmutableArray.CreateBuilder<GenerationDiagnostic>();
         var facts = Roster(adapterRun, derivation, refusals);
         var observations = Observations(run, adapterRun, derivation, facts);
+        var (meaning, hasInvalidIdentifier) = run.IsVerified ? GenerationReportMeaningProjector.Project(run.Definition.Application) : ([], false);
+        if (hasInvalidIdentifier)
+        {
+            refusals.Add(GenerationReportValidator.Refusal(GenerationDiagnosticCodes.UnsafeReportValue, "meaning.id"));
+        }
+
         var report = new GenerationReport
         {
             Adapters = [.. adapterRun.Adapters.Select(Adapter)],
             Facts = facts,
+            Meaning = meaning,
             Rules = [.. derivation.Rules.Select(Rule)],
             Observations = observations,
             Fingerprints = new()
             {
                 GeneratedSource = Placeholder(SourceAlgorithm),
-                Realization = Placeholder(RealizationAlgorithm)
+                Realization = Placeholder(RealizationAlgorithm),
+                Semantic = run.IsVerified ? Placeholder(SemanticAlgorithm) : null
             }
         };
         report = report with { Projects = [.. Projects(report)] };
@@ -55,7 +66,10 @@ static class GenerationReportProjector
             Fingerprints = new()
             {
                 GeneratedSource = Fingerprint(SourceAlgorithm, Encoding.UTF8.GetBytes(run.Definition.Source)),
-                Realization = Fingerprint(RealizationAlgorithm, realization)
+                Realization = Fingerprint(RealizationAlgorithm, realization),
+                Semantic = run.IsVerified
+                    ? Fingerprint(SemanticAlgorithm, GenerationReportCanonicalJson.Encode(GenerationReportDocumentMapping.Meaning(report), SemanticPrefix))
+                    : null
             }
         };
         var bytes = GenerationReportWriter.Write(report);
