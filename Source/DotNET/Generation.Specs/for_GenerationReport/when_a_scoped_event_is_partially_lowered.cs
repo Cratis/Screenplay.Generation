@@ -9,12 +9,14 @@ public class when_a_scoped_event_is_partially_lowered : for_GenerationResolver.g
 
     GenerationReportFact Event => _result.Report!.Facts.Single(fact => fact.Id == Id("event").Value);
 
-    void Because()
+    AdapterRunSnapshot _snapshot = null!;
+
+    void Establish()
     {
         var key = Key(EventSubject, ArtifactKind.Event, First);
         GenerationFact[] facts = [Scope(First, "scope"), Artifact(key, "event", "CustomerRegistered"), Placement(key, "placement")];
         var admitted = Admit(facts);
-        var snapshot = new AdapterRunSnapshot
+        _snapshot = new AdapterRunSnapshot
         {
             Adapters =
             [
@@ -31,8 +33,9 @@ public class when_a_scoped_event_is_partially_lowered : for_GenerationResolver.g
             ],
             Facts = [.. facts.Select(fact => new GenerationFactRecord { Fact = fact })]
         };
-        _result = new ScreenplayDefinitionGenerator().GenerateReport(snapshot, new() { Domain = "Banking" }, new());
     }
+
+    void Because() => _result = new ScreenplayDefinitionGenerator().GenerateReport(_snapshot, new() { Domain = "Banking" }, new());
 
     [Fact] void should_link_the_partially_lowered_event() => Event.Meaning.ShouldNotBeNull();
 

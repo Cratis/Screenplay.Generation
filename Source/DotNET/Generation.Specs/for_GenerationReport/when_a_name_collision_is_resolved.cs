@@ -8,11 +8,9 @@ public class when_a_name_collision_is_resolved : given.a_colliding_fixture
     GenerationReportResult _colliding = null!;
     GenerationReportResult _resolved = null!;
 
-    void Because()
-    {
-        _colliding = Report(WithFacts(Colliding()));
-        _resolved = Report(WithFacts(Colliding(secondName: "Contacts")));
-    }
+    void Establish() => _colliding = Report(WithFacts(Colliding()));
+
+    void Because() => _resolved = Report(WithFacts(Colliding(secondName: "Contacts")));
 
     [Fact]
     void should_give_the_survivor_its_plain_id() =>

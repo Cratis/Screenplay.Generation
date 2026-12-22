@@ -8,16 +8,20 @@ public class when_production_is_imperative : given.a_report_fixture
     GenerationReportResult _result = null!;
     GenerationFact _production = null!;
 
-    void Because()
+    AdapterRunSnapshot _snapshot = null!;
+
+    void Establish()
     {
         _production = Relation(RelationshipKind.Produces, "Register", "Registered", "imperative");
-        _result = Report(WithFacts(
+        _snapshot = WithFacts(
         [
             .. Artifact(ArtifactKind.Command, "Register", "Register", GenerationSliceKind.StateChange, 1, "Register.cs"),
             .. Artifact(ArtifactKind.Event, "Registered", "Register", GenerationSliceKind.StateChange, 2),
             _production
-        ]));
+        ]);
     }
+
+    void Because() => _result = Report(_snapshot);
 
     [Fact] void should_represent_the_production() => _result.Report!.Facts.Single(fact => fact.Id == _production.Id.Value).Disposition.ShouldEqual(GenerationReportDisposition.Represented);
     [Fact] void should_not_link_the_production() => Links(_result)[_production.Id.Value].ShouldBeNull();

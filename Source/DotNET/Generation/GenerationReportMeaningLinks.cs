@@ -33,20 +33,18 @@ internal sealed class GenerationReportMeaningLinks(GenerationRun run, IReadOnlyD
         var graph = run.Definition.Graph;
         return fact switch
         {
-            TypeUseBindingFact binding => PrintingDeclarations(fact, binding.Definition.Member, run.Coverage.Members),
-            ArtifactMemberRoleFact role => PrintingDeclarations(fact, role.Definition.Member, run.Coverage.Identifiers),
+            TypeUseBindingFact binding => Declarations(fact, binding.Definition.Member)
+                .Where(declaration => run.Coverage.TypeTargets.Contains((declaration, binding.Definition.Member.Name, binding.Definition.Target))),
+            ArtifactMemberRoleFact role => Declarations(fact, role.Definition.Member)
+                .Where(declaration => run.Coverage.Identifiers.Contains((declaration, role.Definition.Member.Name))),
             _ => PlacementNormalization.SemanticKey(fact, graph) is { } key ? [key] : []
         };
     }
 
-    IEnumerable<string> PrintingDeclarations(
-        GenerationFact fact,
-        ArtifactMemberKey member,
-        ImmutableHashSet<(string Declaration, string Member)> printed) =>
+    IEnumerable<string> Declarations(GenerationFact fact, ArtifactMemberKey member) =>
         GenerationFactDispositionCalculator
             .AppliedVariants(run.Definition.Graph, member.Artifact, fact.Id)
-            .Select(variant => GenerationFactSemanticKey.Artifact(variant.Definition))
-            .Where(declaration => printed.Contains((declaration, member.Name)));
+            .Select(variant => GenerationFactSemanticKey.Artifact(variant.Definition));
 
     IEnumerable<string> Id(string declaration) =>
         run.Coverage.Syntax.TryGetValue(declaration, out var syntax) && ids.TryGetValue(syntax, out var id) ? [id] : [];

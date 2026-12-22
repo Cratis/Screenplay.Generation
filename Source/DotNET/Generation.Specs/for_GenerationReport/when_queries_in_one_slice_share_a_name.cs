@@ -10,12 +10,15 @@ public partial class when_queries_in_one_slice_share_a_name : given.a_colliding_
     GenerationReportResult _result = null!;
     GeneratedScreenplayDefinition _definition = null!;
 
-    void Because()
+    AdapterRunSnapshot _snapshot = null!;
+
+    void Establish()
     {
-        var snapshot = WithFacts(Colliding());
-        _definition = Generator.Generate(snapshot, Options);
-        _result = Report(snapshot);
+        _snapshot = WithFacts(Colliding());
+        _definition = Generator.Generate(_snapshot, Options);
     }
+
+    void Because() => _result = Report(_snapshot);
 
     [Fact] void should_not_refuse_the_report() => _result.Refusals.ShouldBeEmpty();
     [Fact] void should_have_a_semantic_fingerprint() => _result.Report!.Fingerprints.Semantic.ShouldNotBeNull();

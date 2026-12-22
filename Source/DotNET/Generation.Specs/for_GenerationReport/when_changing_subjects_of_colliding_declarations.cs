@@ -8,11 +8,9 @@ public class when_changing_subjects_of_colliding_declarations : given.a_collidin
     GenerationReportResult _original = null!;
     GenerationReportResult _changed = null!;
 
-    void Because()
-    {
-        _original = Report(WithFacts(Colliding()));
-        _changed = Report(WithFacts(Colliding("ZAccounts", "BContacts")));
-    }
+    void Establish() => _original = Report(WithFacts(Colliding()));
+
+    void Because() => _changed = Report(WithFacts(Colliding("ZAccounts", "BContacts")));
 
     [Fact] void should_keep_the_semantic_fingerprint() => Semantic(_changed).ShouldEqual(Semantic(_original));
 }

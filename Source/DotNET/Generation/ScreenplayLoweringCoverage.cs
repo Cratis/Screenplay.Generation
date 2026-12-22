@@ -78,8 +78,8 @@ internal sealed record ScreenplayLoweringCoverage
     public ImmutableDictionary<string, ImmutableArray<string>> Declarations { get; init; } =
         ImmutableDictionary<string, ImmutableArray<string>>.Empty.WithComparers(StringComparer.Ordinal);
 
-    /// <summary>Gets the members each declaration prints.</summary>
-    public ImmutableHashSet<(string Declaration, string Member)> Members { get; init; } = [];
+    /// <summary>Gets the artifact each declaration's member type refers to in the printed document.</summary>
+    public ImmutableHashSet<(string Declaration, string Member, ArtifactKey Target)> TypeTargets { get; init; } = [];
 
     /// <summary>Gets the members each declaration prints as an identifier.</summary>
     public ImmutableHashSet<(string Declaration, string Member)> Identifiers { get; init; } = [];
@@ -95,7 +95,7 @@ internal sealed class ScreenplayLoweringCoverageBuilder
     readonly HashSet<string> _conflicted = [with(StringComparer.Ordinal)];
     readonly Dictionary<string, HashSet<string>> _declarations = [with(StringComparer.Ordinal)];
     readonly Dictionary<string, object> _syntax = [with(StringComparer.Ordinal)];
-    readonly HashSet<(string Declaration, string Member)> _members = [];
+    readonly HashSet<(string Declaration, string Member, ArtifactKey Target)> _typeTargets = [];
     readonly HashSet<(string Declaration, string Member)> _identifiers = [];
 
     public bool HasOutcome(string key) => _lowered.Contains(key) || _diagnostics.ContainsKey(key);
@@ -116,9 +116,13 @@ internal sealed class ScreenplayLoweringCoverageBuilder
 
     public void Declared(string declaration, object syntax) => _syntax[declaration] = syntax;
 
-    public void Printed(string declaration, string member, bool asIdentifier)
+    public void Printed(string declaration, string member, ArtifactKey? typeTarget, bool asIdentifier)
     {
-        _members.Add((declaration, member));
+        if (typeTarget is not null)
+        {
+            _typeTargets.Add((declaration, member, typeTarget));
+        }
+
         if (asIdentifier)
         {
             _identifiers.Add((declaration, member));
@@ -150,7 +154,7 @@ internal sealed class ScreenplayLoweringCoverageBuilder
             item => item.Value.Order(StringComparer.Ordinal).ToImmutableArray(),
             StringComparer.Ordinal),
         Syntax = _syntax.ToImmutableDictionary(StringComparer.Ordinal),
-        Members = [.. _members],
+        TypeTargets = [.. _typeTargets],
         Identifiers = [.. _identifiers]
     };
 

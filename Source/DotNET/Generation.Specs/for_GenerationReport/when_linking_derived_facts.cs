@@ -8,12 +8,14 @@ public class when_linking_derived_facts : given.a_report_fixture
     const string Command = "command:Accounts.Opening.Register.Register";
     Dictionary<string, string?> _links = null!;
 
-    void Because()
+    AdapterRunSnapshot _snapshot = null!;
+
+    void Establish()
     {
         var command = new ArtifactKey { Subject = SubjectOf("Register"), Kind = ArtifactKind.Command };
         var contact = new ArtifactKey { Subject = SubjectOf("Contact"), Kind = ArtifactKind.CompositeType };
         var evidence = EvidenceAt("Register.cs", 1);
-        _links = Links(Report(WithFacts(
+        _snapshot = WithFacts(
         [
             .. Artifact(ArtifactKind.Command, "Register", "Register", GenerationSliceKind.StateChange, 1, properties: [Property("accountId", "Uuid"), Property("contact", "Contact")]),
             new ArtifactFact
@@ -37,8 +39,10 @@ public class when_linking_derived_facts : given.a_report_fixture
                 Evidence = evidence,
                 Definition = new() { Member = new() { Artifact = command, Name = "contact" }, Target = contact }
             }
-        ])));
+        ]);
     }
+
+    void Because() => _links = Links(Report(_snapshot));
 
     [Fact] void should_link_the_role_to_the_command() => _links["role:accountId"].ShouldEqual(Command);
     [Fact] void should_link_the_binding_to_the_command() => _links["binding:contact"].ShouldEqual(Command);

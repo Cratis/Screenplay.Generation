@@ -8,12 +8,14 @@ public class when_linking_facts_of_members_that_are_not_printed : given.a_report
     GenerationReportResult _result = null!;
     Dictionary<string, string?> _links = null!;
 
-    void Because()
+    AdapterRunSnapshot _snapshot = null!;
+
+    void Establish()
     {
         var reducer = new ArtifactKey { Subject = SubjectOf("UpdateAccount"), Kind = ArtifactKind.Reducer };
         var contact = new ArtifactKey { Subject = SubjectOf("Contact"), Kind = ArtifactKind.CompositeType };
         var evidence = EvidenceAt("UpdateAccount.cs", 1);
-        _result = Report(WithFacts(
+        _snapshot = WithFacts(
         [
             .. Artifact(ArtifactKind.ReadModel, "Account", "View", GenerationSliceKind.StateView, 1, properties: [Property("owner", "String")]),
             .. Artifact(ArtifactKind.Event, "Registered", "View", GenerationSliceKind.StateView, 2),
@@ -41,7 +43,12 @@ public class when_linking_facts_of_members_that_are_not_printed : given.a_report
                 Evidence = evidence,
                 Definition = new() { Member = new() { Artifact = reducer, Name = "contact" }, Target = contact }
             }
-        ]));
+        ]);
+    }
+
+    void Because()
+    {
+        _result = Report(_snapshot);
         _links = Links(_result);
     }
 

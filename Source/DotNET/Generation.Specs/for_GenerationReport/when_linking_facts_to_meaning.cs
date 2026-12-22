@@ -9,7 +9,7 @@ public class when_linking_facts_to_meaning : given.a_report_fixture
     GenerationReportResult _result = null!;
     Dictionary<string, string?> _links = null!;
 
-    void Because()
+    void Establish()
     {
         var (status, _) = Concept("Status", GenerationPrimitiveKind.Text);
         _facts =
@@ -24,6 +24,10 @@ public class when_linking_facts_to_meaning : given.a_report_fixture
             },
             .. Artifact(ArtifactKind.Query, "Orphan", "View", GenerationSliceKind.StateView, 9)
         ];
+    }
+
+    void Because()
+    {
         _result = Report(WithFacts(_facts));
         _links = Links(_result);
     }

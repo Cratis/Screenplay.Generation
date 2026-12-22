@@ -8,12 +8,9 @@ public class when_permuting_colliding_declarations : given.a_colliding_fixture
     GenerationReportResult _forward = null!;
     GenerationReportResult _reverse = null!;
 
-    void Because()
-    {
-        var facts = Colliding();
-        _forward = Report(WithFacts(facts));
-        _reverse = Report(WithFacts([.. facts.Reverse()]));
-    }
+    void Establish() => _forward = Report(WithFacts(Colliding()));
+
+    void Because() => _reverse = Report(WithFacts([.. Colliding().Reverse()]));
 
     [Fact] void should_produce_identical_canonical_bytes() => (_forward.Report is not null && _forward.CanonicalBytes.AsSpan().SequenceEqual(_reverse.CanonicalBytes.AsSpan())).ShouldBeTrue();
 }

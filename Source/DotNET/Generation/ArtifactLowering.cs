@@ -89,7 +89,7 @@ internal static class ArtifactLowering
         // Only the property printed as the query key shows that it identifies.
         foreach (var property in definition.Properties)
         {
-            context.Sink.Coverage.Printed(declaration, property.Name, property == identifyingProperty);
+            context.Sink.Coverage.Printed(declaration, property.Name, context.TypeTarget(property.Type), property == identifyingProperty);
         }
 
         return new(
@@ -164,7 +164,7 @@ internal static class ArtifactLowering
         [
             .. definition.Properties.Select(property =>
             {
-                context.Sink.Coverage.Printed(declaration, property.Name, property.IsIdentifier);
+                context.Sink.Coverage.Printed(declaration, property.Name, context.TypeTarget(property.Type), property.IsIdentifier);
                 return new PropertySyntax(property.Name, BuildType(property.Type, context), Generated, property.IsIdentifier);
             })
         ];

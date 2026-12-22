@@ -61,10 +61,22 @@ internal sealed class LoweringContext(
     public string? ArtifactName(SubjectId subject, ArtifactKind kind, BackendScopeKey? scope = null) =>
         _artifacts.FirstOrDefault(_ => _.Key.Subject == subject && _.Key.Kind == kind && _.Key.Scope == scope)?.Name;
 
-    public string TypeName(TypeReferenceDefinition type) => ConceptTypeName(type) ??
-        (CompositeSubject(type) is { } subject && compositeNames.TryGetValue(subject.Value, out var compositeName)
-            ? compositeName
-            : type.Name);
+    public string TypeName(TypeReferenceDefinition type) => ConceptTypeName(type) ?? CompositeTypeName(type) ?? type.Name;
+
+    /// <summary>Gets the artifact the printed type name refers to, or null when the name is only the observed fallback.</summary>
+    /// <param name="type">The type reference.</param>
+    /// <returns>The emitted concept or composite, if any.</returns>
+    public ArtifactKey? TypeTarget(TypeReferenceDefinition type)
+    {
+        if (ConceptTypeName(type) is not null)
+        {
+            return new() { Subject = type.Subject!, Kind = ArtifactKind.Concept };
+        }
+
+        return CompositeTypeName(type) is not null
+            ? new() { Subject = type.Subject!, Kind = ArtifactKind.CompositeType }
+            : null;
+    }
 
     public string TypeNameWithoutComposite(TypeReferenceDefinition type) => ConceptTypeName(type) ?? type.Name;
 
@@ -76,6 +88,11 @@ internal sealed class LoweringContext(
             placement,
             artifact => ArtifactName(artifact.Subject, artifact.Kind, artifact.Scope),
             Sink);
+
+    string? CompositeTypeName(TypeReferenceDefinition type) =>
+        CompositeSubject(type) is { } subject && compositeNames.TryGetValue(subject.Value, out var compositeName)
+            ? compositeName
+            : null;
 
     string? ConceptTypeName(TypeReferenceDefinition type) =>
         type.Subject is { } subject && type.Scope is null && type.TargetArtifactKind is null or ArtifactKind.Concept &&
