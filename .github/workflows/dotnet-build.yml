@@ -16,6 +16,7 @@ on:
       - "**"
     paths:
       - "Source/DotNET/**"
+      - "Documentation/guides/read-the-generation-report.md"
       - "*.props"
       - "*.targets"
       - "*.slnx"

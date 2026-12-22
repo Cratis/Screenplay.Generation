@@ -3,7 +3,7 @@ title: Realization and provenance report (design proposal)
 description: Proposed wire schema, canonical serialization, fingerprints and compatibility policy for the deterministic realization report tracked in Screenplay.Generation#24.
 ---
 
-The realization and provenance report (slice 1), represented meaning and its fingerprint (slice 2a), and fact-to-meaning links with their disposition invariant (slice 2b) are implemented. Diagnostic messages are returned beside the report (slice 3a). The current preview schema version is `0.3`. The JSON Schema and conformance vectors needed for `1.0` (slice 3b) are still proposed.
+The realization and provenance report (slice 1), represented meaning and its fingerprint (slice 2a), and fact-to-meaning links with their disposition invariant (slice 2b) are implemented. Diagnostic messages are returned beside the report (slice 3a). The JSON Schema and conformance vectors cover the current preview, `0.3`. Version `1.0` waits until the CLI has rendered and stored a real report and the [remaining shape decisions](#before-10) are settled.
 
 ## Purpose and non-goals
 
@@ -99,7 +99,7 @@ Package versions are not in the document. The `generation` and `screenplay` pack
 | `projects` | array of project | The distinct `SourceFileIdentity.Project` values that the report references |
 | `rules` | array of rule | Every `GenerationDerivationRuleRecord` |
 | `schema` | string | The constant `cratis.screenplay.generation.report` |
-| `schemaVersion` | string | `"1.0"`, in `major.minor` form |
+| `schemaVersion` | string | `"0.3"`, in `major.minor` form |
 
 ### Dimensions
 
@@ -273,7 +273,7 @@ The example is a tiny model: one project, one adapter, one lowered event, one de
       "outputs": ["gen:type-use-binding:7"], "version": "1.0.0" }
   ],
   "schema": "cratis.screenplay.generation.report",
-  "schemaVersion": "1.0"
+  "schemaVersion": "0.3"
 }
 ```
 
@@ -375,15 +375,15 @@ If you approve binding later (decision 1), the shared pass binds the verified sy
 The recommended policy has these parts:
 
 - **Schema identity.** Readers check `schema` first. `schemaVersion` has the form `"<major>.<minor>"`. `Presentation` is outside the canonical bytes and does not affect `schemaVersion`.
-- **Minor (additive) changes.** These include a new optional member, a new collection, a new enum value, a new fingerprint kind, or a new entry in the classification table for a code that was not classified before. Any change that alters canonical bytes for the same input needs at least a minor bump.
+- **Minor (additive) changes.** These include a new optional member, a new collection, a new enum value, a new fingerprint kind, or a new entry in the classification table for a code that was not classified before. Any change that alters canonical bytes for the same input needs at least a minor bump, except for the Screenplay package update described under Published contract.
 - **Major (breaking) changes.** These include removing or renaming a member, changing a member's type or meaning, making an optional member required, removing an enum value, reclassifying an existing value, changing a sort key, the encoding, or how an identity or `id` is derived, and changing which entries a section contains. Wire enum values are camel-cased C# enum member names, so renaming an enum member is a breaking wire change.
-- **Preview changes.** `0.3` adds the optional fact member `meaning`, which is an input to the realization fingerprint, so that fingerprint is `version` 2 (prefix `cratis.screenplay.generation.realization/2`). The semantic and generated-source fingerprints stay at `version` 1 with unchanged values. The content suffix on colliding meaning ids is additive, because every id that `0.2` could emit is unchanged.
-- **Readers.** A reader rejects an unknown `schema` or an unknown major version. It accepts a higher minor version, ignores unknown members, and keeps unknown members when it re-emits an envelope (the CLI keeps unknown fragments). Every enum is open on read: an unknown value is kept as an opaque string and treated as `uncertain` or `unresolved` for decisions, never as `represented` or as a confirmed `eventModelGap`.
+- **Preview changes.** While the major version is 0, a minor version may break the shape. A reader of `0.x` accepts only the exact versions it knows. `0.3` adds the optional fact member `meaning`, which is an input to the realization fingerprint, so that fingerprint is `version` 2 (prefix `cratis.screenplay.generation.realization/2`). The semantic and generated-source fingerprints stay at `version` 1 with unchanged values. The content suffix on colliding meaning ids is additive, because every id that `0.2` could emit is unchanged.
+- **Readers.** A reader rejects an unknown `schema` or an unknown major version. For `1.x` and later it accepts a higher minor version of a known major, ignores unknown members, and keeps unknown members when it re-emits an envelope (the CLI keeps unknown fragments). Every enum is open on read: an unknown value is kept as an opaque string and treated as `uncertain` or `unresolved` for decisions, never as `represented` or as a confirmed `eventModelGap`.
 - **Writers.** A Generation release writes exactly one schema version. It never emits `unknown` for a dimension. It refuses instead.
 - **Deprecation.** A deprecated member is still written, and documented as deprecated, until the next major version. Removing it is a major change.
 - **Fingerprints.** Changing the input or algorithm of one fingerprint bumps that fingerprint's `version` and no other fingerprint's. Fingerprint values are part of the canonical bytes, so the change also needs a schema minor bump. That follows from the byte rule above, and the fingerprint object keeps its shape. It is never a major bump. A reader comparing across the change sees different versions and treats the values as incomparable.
-- **Package SemVer.** A schema major version ships only in a breaking package release, labelled `breaking-change` while the package is at 0.x. A schema minor version ships in a package minor release. A patch release must not change canonical bytes for the same input, except to fix a documented defect that the release notes call out. This guarantee has no exemption for producer metadata, because package versions are not in the canonical bytes.
-- **Published contract.** This page, the JSON Schema file (**proposed**) and pinned conformance vectors (**proposed**) together form the contract. CI runs the vectors and fails when none load.
+- **Package SemVer.** A schema major version ships only in a breaking package release, labelled `breaking-change` while the package is at 0.x. A schema minor version ships in a package minor release. A patch release must not change canonical bytes for the same input, except to fix a documented defect that the release notes call out or to follow the Screenplay package update rule under Published contract. This guarantee has no exemption for producer metadata, because package versions are not in the canonical bytes.
+- **Published contract.** This page, the [JSON Schema](../../Source/DotNET/Generation/ReportContract/0.3/generation-report.schema.json) and the [pinned conformance vectors](../../Source/DotNET/Generation/ReportContract/0.3/vectors) together form the `0.3` contract. CI runs the vectors and fails when none load. A pinned vector may be regenerated in place without a new schema version only when a Screenplay package update changes the `.play` text and nothing else. Only `source.play`, the `generatedSource` fingerprint, the report digest and the producer-independent bytes containing those values may change, and the commit must say why. Any other byte change to a released directory requires a new schema version and a new directory in its own commit.
 
 Rejected alternatives:
 
@@ -393,6 +393,24 @@ Rejected alternatives:
 - A schema-declared member order instead of RFC 8785. This needs a custom writer for each type, and external parties cannot verify it with standard tools.
 - Writing several schema versions from one release. This multiplies the test surface for no current consumer.
 - Closed enums that fail on unknown values. Every added value would then become a breaking change.
+
+## Before 1.0
+
+| Shape | Evidence | Why freezing it hurts | Proposed direction |
+| --- | --- | --- | --- |
+| Observation `category` | `GenerationReportProjector.Observation` only emits `operations` or `uncertainty`. Decision 5 defers every `eventModelGap` code | **Strongest reason to wait.** The policy calls reclassifying an existing value major, so naming the first gap code after 1.0 would break the contract. An acceptance criterion of #24 depends on this category | Decide the code table, or state that moving a code out of `uncertainty` is minor |
+| Observation `id` | `WithId` hashes the whole canonical observation | Adding an optional member (minor) changes ids (major), so the policy contradicts itself | Hash a fixed, named member list |
+| Colliding `meaning` id suffix | `ContentDigest` hashes the entry's content | Same contradiction when a definition gains a member | Same fix, or document it as an exception |
+| `generatedSource` in the canonical bytes | The value depends on the Screenplay printer | A printer change in a dependency changes the report bytes even though the report shape has not changed | Review whether to keep the narrow Screenplay package update exception at `1.0` |
+| Lineage naming | Facts have `producer.rule`, `inputs` and `lineageEvidence`; observations have `lineage {rule, inputs, evidence}` | One concept has two shapes | Use one `lineage` object |
+| `outcome` | Adapters use run dispositions; observations use `conflict` and `unsupported` | One member name has two vocabularies | Rename the adapter member |
+| Adapter `disposition` | `Admitted` and `NotApplicable` both become `reportOnly` | It is derived from `outcome` and hides a useful difference | Drop it unless the CLI needs it |
+| `cSharp` | Camel-casing of `CSharp` | Awkward permanent wire value | Map it explicitly to `csharp` |
+| Enum names from `Generation.Contracts` | `EnumValue` derives the wire text from C# names | Renaming an adapter-facing enum member silently becomes a wire break | The new enum spec detects it; consider explicit wire names |
+| `unknown` values | `Classified(Enum.IsDefined(...))` allows it in five members | Readers must handle a value that may never occur | Refuse it, or document it for each member |
+| `sliceKind`, step `phase` and `kind` | Open strings from Screenplay | Their vocabulary is not owned here | Document Screenplay as the owner |
+
+The serialization, `major.minor` schema version, independent fingerprint versions, and exclusion of package versions and diagnostic messages from the canonical bytes are settled.
 
 ## Test plan for the implementation increment
 
@@ -409,13 +427,15 @@ Specs go under `Source/DotNET/Generation.Specs/for_GenerationReport/` (**propose
 | `when_snapshot_diagnostics_aggregate_record_diagnostics` | `should_attribute_each_copy_to_its_adapter_stage` and `should_not_emit_a_host_duplicate`. The cases are the shape `DotNetAdapterRunner` produces, plus a genuine host diagnostic |
 | `when_several_adapters_fail` | `should_keep_one_observation_per_adapter_producer`. Two adapters raise the same runner code, and the adapter appears only in the message |
 | `when_identities_are_unsafe` | `should_refuse_emission`, `should_return_no_bytes` and `should_return_the_unchanged_definition`. The parameterized cases are a rooted or drive or `..` realization file, a non-NFC subject, control characters, a duplicate `FactId` across adapters, and a dangling input |
-| `when_only_the_package_version_changes` | `should_keep_canonical_bytes_and_every_fingerprint` and `should_report_the_new_version_in_producer` |
-| `when_excluding_prose` | `should_not_contain_messages_explanations_or_probe_descriptions` (sentinel strings in every prose field), plus `should_keep_canonical_bytes_and_every_fingerprint` when only prose changes |
+| `when_excluding_prose_and_host_paths` | `should_not_contain_messages_explanations_or_probe_descriptions` (sentinel strings in every prose field), plus `should_keep_canonical_bytes_and_every_fingerprint` when only prose changes |
 | `when_ordering_collections` | `should_keep_ordered_arrays_in_authored_order` and `should_sort_set_like_arrays`, including arrays nested in `meaning[].definition` |
 | `when_generating_a_report` | `should_return_the_same_definition_as_generate` |
 | `when_classifying_facts` | `should_classify_every_fact_family` and `should_map_every_known_disposition` (reflection over `GenerationFact` subtypes) |
-| `when_reading_conformance_vectors` | `should_reproduce_pinned_bytes_and_fingerprints` and `should_load_at_least_one_vector` |
+| `when_reading_conformance_vectors` | Reproduce the three pinned files and recompute the fingerprints from them. Fail when no vectors load. |
+| `when_validating_against_the_json_schema` | Accept the vectors, reject mutations of the `0.3` shape, and keep the defined wire enum values aligned with C#. |
 | `when_writing_canonical_json` | `should_round_trip_through_an_rfc8785_canonicalizer` |
+
+The vectors also check that changing the Generation package version does not change the canonical bytes or fingerprints: local runs and CI’s `9999.0.0` build compare against the same files. `when_generating_a_report` covers the separate `Producer` metadata.
 
 The gate is to build and run the specs for `Generation` and `Generation.Specs`, plus `dotnet pack` with package validation against `0.16.0`.
 
