@@ -9,7 +9,7 @@ static class ArtifactMemberRoleSelectionMixing
         candidate.Definition is not { Artifact: { } artifact } definition ? [] : [.. facts.Where(fact => fact switch
         {
             ArtifactMemberRoleFact role => role.Definition.Member.Artifact == artifact && role.Definition.Role == definition.Role,
-            ArtifactFact aggregate => definition.Role == ArtifactMemberRoleKind.EventSourceIdentifier && aggregate.Definition.Key == artifact && aggregate.Definition.Properties.Any(property => property.IsIdentifier),
+            ArtifactFact aggregate => definition.Role == ArtifactIdentifierRole.For(artifact.Kind) && aggregate.Definition.Key == artifact && aggregate.Definition.Properties.Any(property => property.IsIdentifier),
             _ => false
         })];
 }

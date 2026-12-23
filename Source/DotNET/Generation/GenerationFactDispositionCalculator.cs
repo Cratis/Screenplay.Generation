@@ -337,8 +337,7 @@ internal static class GenerationFactDispositionCalculator
     static bool ContributesSyntax(GenerationFact fact, bool lowered) => fact switch
     {
         TypeUseBindingFact => lowered,
-        ArtifactMemberRoleFact role =>
-            lowered && role.Definition.Role == ArtifactMemberRoleKind.EventSourceIdentifier,
+        ArtifactMemberRoleFact role => lowered && role.Definition.Role == ArtifactIdentifierRole.For(role.Definition.Member.Artifact.Kind),
         _ => false
     };
 

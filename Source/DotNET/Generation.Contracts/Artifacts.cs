@@ -229,7 +229,7 @@ public sealed record PropertyDefinition
     public required TypeReferenceDefinition Type { get; init; }
 
     /// <summary>
-    /// Gets whether the property identifies the event source changed by a command.
+    /// Gets whether the property identifies the event source changed by a command or is part of a read model's key.
     /// </summary>
     public bool IsIdentifier { get; init; }
 }

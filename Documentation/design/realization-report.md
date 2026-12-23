@@ -210,7 +210,7 @@ Optional members are omitted when they are absent. Collections are always presen
 | `reducer` | `readModel`, `rules` (`{event}`) |
 | `specification` | `steps` |
 
-A type use has `type` and, when true, `collection` and `optional`. A property or parameter adds `name`; a property also includes `identifier` when true. Validations are `{property, predicate, message?}`. Event and read model references retain their syntax names, not guessed ids.
+A type use has `type` and, when true, `collection` and `optional`. A property or parameter adds `name`; a property also includes `identifier` when true. The `0.3` report uses this same flag for each read-model property with an explicit Screenplay `key` modifier. It does not add a separate `key` member or mark keys inferred from queries. Validations are `{property, predicate, message?}`. Event and read model references retain their syntax names, not guessed ids.
 
 Specification steps have `phase` and `kind` (`event`, `readModel`, `command`, `query` or `error`), with `artifact`, `eventSource`, `values`, `arguments`, `results` or `error` as applicable. `values` and `arguments` contain `{name, value}` mappings; each result is `{values}`. An event source or mapped value is a literal `{kind, value?}`. The literal kinds are `text`, `number`, `boolean` and `null`; `null` omits `value`. Number values are invariant-culture strings, so encoding the projected value does not introduce additional numeric rounding.
 

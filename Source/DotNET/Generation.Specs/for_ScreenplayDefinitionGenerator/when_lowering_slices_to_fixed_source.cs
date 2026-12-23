@@ -113,7 +113,7 @@ public class when_lowering_slices_to_fixed_source : given.a_lowering_fixture
               readmodel AccountView
                 description "Account summary"
                 file Accounts/View/AccountView.cs
-                accountId Uuid identifier
+                accountId Uuid key
                 owner AccountNumber
 
               reducer AccountReducer => AccountView

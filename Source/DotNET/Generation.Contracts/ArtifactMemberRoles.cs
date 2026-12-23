@@ -14,12 +14,12 @@ public enum ArtifactMemberRoleKind
     Unknown = -1,
 
     /// <summary>
-    /// A typed identifier for the owning artifact.
+    /// A typed identifier for the owning artifact. On a read model, this marks the member as a key part.
     /// </summary>
     Identifier = 0,
 
     /// <summary>
-    /// The identifier of the event source targeted by the owning behavior.
+    /// The identifier of the event source targeted by the owning behavior, not the role for a read model key.
     /// </summary>
     EventSourceIdentifier = 1
 }

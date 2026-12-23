@@ -160,12 +160,17 @@ internal static class ArtifactLowering
     internal static PropertySyntax[] BuildProperties(ArtifactDefinition definition, LoweringContext context)
     {
         var declaration = GenerationFactSemanticKey.Artifact(definition);
+        var isReadModel = definition.Key.Kind == ArtifactKind.ReadModel;
         return
         [
             .. definition.Properties.Select(property =>
             {
-                context.Sink.Coverage.Printed(declaration, property.Name, context.TypeTarget(property.Type), property.IsIdentifier);
-                return new PropertySyntax(property.Name, BuildType(property.Type, context), Generated, property.IsIdentifier);
+                var syntax = new PropertySyntax(property.Name, BuildType(property.Type, context), Generated, property.IsIdentifier && !isReadModel)
+                {
+                    IsKey = property.IsIdentifier && isReadModel
+                };
+                context.Sink.Coverage.Printed(declaration, property.Name, context.TypeTarget(property.Type), syntax.IsIdentifier || syntax.IsKey);
+                return syntax;
             })
         ];
     }

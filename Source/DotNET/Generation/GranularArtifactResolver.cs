@@ -449,8 +449,9 @@ static class GranularArtifactResolver
             return member.Conflict(roleFacts, "has incompatible identifier roles");
         }
 
+        var role = roleVariants.SingleOrDefault(ArtifactMemberRoleKind.Unknown);
         isIdentifier = member.Existing?.Property.IsIdentifier == true ||
-                       roleVariants.SingleOrDefault() == ArtifactMemberRoleKind.EventSourceIdentifier;
+                       role == ArtifactIdentifierRole.For(member.Variant.Definition.Key.Kind);
         return true;
     }
 
