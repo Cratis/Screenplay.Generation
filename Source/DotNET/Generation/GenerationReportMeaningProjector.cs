@@ -124,7 +124,7 @@ static class GenerationReportMeaningProjector
         ("type", Text(property.Type.Name)),
         ("collection", Flag(property.Type.IsCollection)),
         ("optional", Flag(property.Type.IsOptional)),
-        ("identifier", Flag(property.IsIdentifier)));
+        ("identifier", Flag(property.IsIdentifier || property.IsKey)));
 
     static GenerationReportObjectValue Parameter(QueryParameterSyntax parameter)
     {

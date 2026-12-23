@@ -81,7 +81,7 @@ internal sealed record ScreenplayLoweringCoverage
     /// <summary>Gets the artifact each declaration's member type refers to in the printed document.</summary>
     public ImmutableHashSet<(string Declaration, string Member, ArtifactKey Target)> TypeTargets { get; init; } = [];
 
-    /// <summary>Gets the members each declaration prints as an identifier.</summary>
+    /// <summary>Gets the members each declaration prints as an identifier or key.</summary>
     public ImmutableHashSet<(string Declaration, string Member)> Identifiers { get; init; } = [];
 
     /// <summary>Gets the syntax node emitted for each declaration key.</summary>
