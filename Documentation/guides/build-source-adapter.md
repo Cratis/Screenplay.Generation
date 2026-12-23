@@ -26,7 +26,7 @@ flowchart LR
 | `Cratis.Screenplay.Generation.DotNet.Vogen` | Optional Vogen source adapter composed by a host; ecosystem adapters do not need it unless they own that composition |
 | `Cratis.Screenplay.Generation.DotNet.Conformance` | Fixture checks for source adapters; use in adapter specs, not in the analyzed application |
 
-These five Generation packages release in lockstep. The conformance kit has no `0.16.0` baseline. Ecosystem adapters and hosts have independent versions.
+These five Generation packages release in lockstep. The conformance kit was first released in `0.46.0`. Ecosystem adapters and hosts have independent versions.
 
 | Project role | Typical references |
 | --- | --- |

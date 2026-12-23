@@ -6,8 +6,8 @@
         <IsTestProject>false</IsTestProject>
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
         <Description>Fixture-based conformance checks for Cratis Screenplay source adapters</Description>
-        <!-- First release: no package baseline exists yet. -->
-        <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
+        <!-- The first released version of this package. -->
+        <PackageValidationBaselineVersion>0.46.0</PackageValidationBaselineVersion>
     </PropertyGroup>
 
     <ItemGroup>

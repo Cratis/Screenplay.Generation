@@ -34,4 +34,4 @@ Backend store/event-model ownership can be retained as exact scope provenance on
 | `Cratis.Screenplay.Generation.DotNet.Vogen` | Optional Vogen concept adapter for host composition |
 | `Cratis.Screenplay.Generation.DotNet.Conformance` | Fixture-based comparison of generated and expected models for adapter specs |
 
-The five packages release in lockstep. The conformance kit has no `0.16.0` baseline. Ecosystem adapters and workspace hosts use independent versions.
+The five packages release in lockstep. The conformance kit was first released in `0.46.0`. Ecosystem adapters and workspace hosts use independent versions.
