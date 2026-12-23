@@ -16,6 +16,43 @@
         <ProjectReference Include="../Generation.DotNet/Generation.DotNet.csproj" />
     </ItemGroup>
 
+    <!-- Normalize and escape section paths as Roslyn's GenerateMSBuildEditorConfig does. -->
+    <UsingTask TaskName="WriteImportedConformanceAnalyzerConfig" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+        <ParameterGroup>
+            <Sources ParameterType="Microsoft.Build.Framework.ITaskItem[]" />
+            <OutputPath ParameterType="System.String" Required="true" />
+        </ParameterGroup>
+        <Task>
+            <Using Namespace="System.IO" />
+            <Using Namespace="System.Text" />
+            <Code Type="Fragment" Language="cs"><![CDATA[
+                var config = new StringBuilder().AppendLine("is_global = true");
+                foreach (var source in Sources ?? new Microsoft.Build.Framework.ITaskItem[0])
+                {
+                    var path = source.GetMetadata("FullPath").Replace(Path.DirectorySeparatorChar, '/');
+                    config.AppendLine().Append('[');
+                    foreach (var character in path)
+                    {
+                        if ("*?{,;}[]#!".IndexOf(character) >= 0)
+                        {
+                            config.Append('\\');
+                        }
+
+                        config.Append(character);
+                    }
+
+                    config.AppendLine("]").AppendLine("generated_code = true");
+                }
+
+                var contents = config.ToString();
+                if (!File.Exists(OutputPath) || File.ReadAllText(OutputPath) != contents)
+                {
+                    File.WriteAllText(OutputPath, contents);
+                }
+            ]]></Code>
+        </Task>
+    </UsingTask>
+
     <!-- The repository's analyzer settings do not apply to source in the NuGet cache. Mark only the imported files as generated. -->
     <Target Name="_MarkImportedConformanceSources" BeforeTargets="CoreCompile" DependsOnTargets="PrepareForBuild;RunProduceContentAssets">
         <PropertyGroup>
@@ -25,9 +62,7 @@
         <ItemGroup>
             <_ImportedConformanceSource Include="@(Compile)" Condition="'%(Compile.NuGetPackageId)' == 'Cratis.Screenplay.Conformance' Or ('%(Compile.NuGetPackageId)' == '' And '$(_ConformanceContentPath)' != '' And $([System.String]::Copy('%(Compile.FullPath)').StartsWith('$(_ConformanceContentPath)')))" />
         </ItemGroup>
-        <WriteLinesToFile File="$(_ConformanceAnalyzerConfig)"
-                          Lines="is_global = true;@(_ImportedConformanceSource->'[%(FullPath)]%0Agenerated_code = true')"
-                          Overwrite="true" WriteOnlyWhenDifferent="true" />
+        <WriteImportedConformanceAnalyzerConfig Sources="@(_ImportedConformanceSource)" OutputPath="$(_ConformanceAnalyzerConfig)" />
         <ItemGroup>
             <EditorConfigFiles Include="$(_ConformanceAnalyzerConfig)" />
             <FileWrites Include="$(_ConformanceAnalyzerConfig)" />
