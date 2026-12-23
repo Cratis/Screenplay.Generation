@@ -24,6 +24,16 @@ public class a_member_type : a_compilation
         _ended = a_time_limit.Ends(() => _type = DotNetTypeShapes.TypeUseFor(type, context));
     }
 
+    protected void WalkDoublingChain(int length, string terminal)
+    {
+        var declarations = Enumerable.Range(0, length).Select(index =>
+        {
+            var next = index == length - 1 ? "End" : $"D{index + 1}";
+            return $"public sealed class D{index}<T, U> : List<{next}<Pair<T, T>, Pair<U, U>>>;";
+        });
+        Walk("List<D0<int, string>>", string.Join('\n', ["public sealed class Pair<T, U>;", .. declarations, terminal]));
+    }
+
     protected static string Nested(string outer, string closing, int depth) =>
         string.Concat(Enumerable.Repeat(outer, depth)) + "int" + string.Concat(Enumerable.Repeat(closing, depth));
 }
