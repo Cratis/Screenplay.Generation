@@ -901,7 +901,9 @@ Use the `Run` overload with a `Version` argument to test your descriptor's compa
 | `InvalidGeneratedModel` | The generated model could not be compiled or normalized. |
 | `ModelDifference` | The compiled models differ. The report shows the path and both values. |
 
-A matching fixture does not prove that relocation or reversing the input order preserves output, or that generated-only declarations are excluded. Keep those checks in your own specs.
+The comparison ignores file references, authoring-only descriptions, documentation and compliance reasons, source maps and locations, and the top-level model revision. It compares identities by structure, not by assigned value. The example includes `file AccountNumber.cs`, but the kit does not check that path. It checks diagnostics for declarations left out of the compiled model, including deferred syntax. Changes inside an omitted declaration, or replacements with the same diagnostic and identifying text, can still go unnoticed.
+
+The kit does not report compiler errors in your fixture's C# source. A missing metadata reference can therefore go unnoticed. A matching fixture also does not prove that relocation or reversing the input order preserves output, or that generated-only declarations are excluded. Keep those checks in your own specs.
 
 ### Prove robustness
 

@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Cratis.Screenplay.Conformance;
@@ -14,7 +15,7 @@ static class ConformanceModels
     public static bool TryCompile(
         string application,
         string source,
-        [NotNullWhen(true)] out NormalizedSemanticModel? model,
+        [NotNullWhen(true)] out CompiledConformanceModel? model,
         [NotNullWhen(false)] out string? problem)
     {
         try
@@ -29,7 +30,9 @@ static class ConformanceModels
                 return false;
             }
 
-            model = SemanticModelNormalizer.Normalize(result.Value!.Model);
+            model = new(
+                SemanticModelNormalizer.Normalize(result.Value!.Model),
+                ConformanceOmissions.Collect(result.Diagnostics, source));
             problem = null;
             return true;
         }
@@ -45,3 +48,5 @@ static class ConformanceModels
         CultureInfo.InvariantCulture,
         $"{diagnostic.Code} at {diagnostic.Location.Path ?? "Model.play"}:{diagnostic.Location.Line}:{diagnostic.Location.Column}: {diagnostic.Message}");
 }
+
+sealed record CompiledConformanceModel(NormalizedSemanticModel Model, ImmutableArray<ConformanceOmission> Omissions);

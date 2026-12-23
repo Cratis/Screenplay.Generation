@@ -26,8 +26,13 @@ public sealed record AdapterConformanceFixture
     public required string Domain { get; init; }
 
     /// <summary>
-    /// Gets the Screenplay source for the expected model. The kit compiles this source and compares the model, not the text.
+    /// Gets the Screenplay source for the expected model. The kit compares the compiled model and diagnostics for omitted declarations, not the text.
     /// </summary>
+    /// <remarks>
+    /// The comparison ignores file references, authoring-only descriptions, documentation and compliance reasons, source maps and locations, and the top-level model revision.
+    /// It matches generated identities by structure, not by assigned value. Changes inside an omitted declaration can escape
+    /// detection if its diagnostic and identifying text stay the same.
+    /// </remarks>
     public required string ExpectedScreenplay { get; init; }
 
     /// <summary>

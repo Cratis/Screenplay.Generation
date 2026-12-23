@@ -84,22 +84,22 @@ sealed class ConformanceRun(ImmutableArray<DotNetAdapterRegistration> roster, Ve
         out AdapterRunSnapshot snapshot,
         out GeneratedScreenplayDefinition definition)
     {
-        snapshot = DotNetAdapterRunner.Run(roster, new DotNetAnalysisContext(fixture.Projects), fixture.AdapterOptions, hostVersion);
-        if (!CheckAdapters(fixture.Name, snapshot.Adapters))
-        {
-            definition = null!;
-            return false;
-        }
-
+        snapshot = null!;
+        definition = null!;
         try
         {
+            snapshot = DotNetAdapterRunner.Run(roster, new DotNetAnalysisContext(fixture.Projects), fixture.AdapterOptions, hostVersion);
+            if (!CheckAdapters(fixture.Name, snapshot.Adapters))
+            {
+                return false;
+            }
+
             definition = new ScreenplayDefinitionGenerator().Generate(snapshot, new() { Domain = fixture.Domain });
             return true;
         }
         catch (Exception exception)
         {
             AddFailure(fixture.Name, AdapterConformanceFailureKind.AdapterFailed, $"Generation failed with {exception.GetType().Name}: {exception.Message}");
-            definition = null!;
             return false;
         }
     }
@@ -171,7 +171,7 @@ sealed class ConformanceRun(ImmutableArray<DotNetAdapterRegistration> roster, Ve
         }
     }
 
-    void CompareModels(string fixture, NormalizedSemanticModel expected, string source)
+    void CompareModels(string fixture, CompiledConformanceModel expected, string source)
     {
         if (!ConformanceModels.TryCompile(fixture, source, out var actual, out var problem))
         {
@@ -180,12 +180,17 @@ sealed class ConformanceRun(ImmutableArray<DotNetAdapterRegistration> roster, Ve
         }
 
         _compared++;
-        foreach (var difference in SemanticModelEquivalence.Compare(expected, actual).Differences)
+        foreach (var difference in SemanticModelEquivalence.Compare(expected.Model, actual.Model).Differences)
         {
             AddFailure(
                 fixture,
                 AdapterConformanceFailureKind.ModelDifference,
                 $"{difference.Path}: expected {difference.Expected ?? "missing"}, actual {difference.Actual ?? "missing"}.");
+        }
+
+        foreach (var difference in ConformanceOmissions.Compare(expected.Omissions, actual.Omissions))
+        {
+            AddFailure(fixture, AdapterConformanceFailureKind.ModelDifference, difference);
         }
     }
 
