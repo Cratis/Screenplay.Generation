@@ -11,13 +11,12 @@ namespace Cratis.Screenplay.Generation;
 /// </summary>
 internal static class CompositeTypeLowering
 {
-    public static (IReadOnlyDictionary<string, string> Names, IReadOnlySet<string> Subjects) Plan(
+    public static IReadOnlyDictionary<string, string> Plan(
         ResolvedApplicationGraph graph,
         IReadOnlyList<ArtifactDefinition> definitions,
         IReadOnlyDictionary<string, string> conceptNames,
         LoweringSink sink)
     {
-        var subjects = SubjectsOf(graph, ArtifactKind.CompositeType);
         var candidates = new Dictionary<string, ArtifactDefinition>(StringComparer.Ordinal);
         foreach (var definition in definitions.Where(_ => _.Key.Kind == ArtifactKind.CompositeType))
         {
@@ -36,8 +35,11 @@ internal static class CompositeTypeLowering
         OmitConflicts(candidates, SubjectsOf(graph, ArtifactKind.Concept), conceptNames, sink);
         OmitEmpty(graph, candidates, sink);
         OmitCycles(candidates, sink);
-        return (candidates.ToDictionary(_ => _.Key, _ => _.Value.Name, StringComparer.Ordinal), subjects);
+        return candidates.ToDictionary(_ => _.Key, _ => _.Value.Name, StringComparer.Ordinal);
     }
+
+    public static HashSet<string> SubjectsOf(ResolvedApplicationGraph graph, ArtifactKind kind) =>
+        graph.Artifacts.Where(_ => _.Key.Kind == kind).Select(_ => _.Key.Subject.Value).ToHashSet(StringComparer.Ordinal);
 
     public static void OmitCaptures(
         IReadOnlyList<ArtifactDefinition> candidates,
@@ -94,9 +96,6 @@ internal static class CompositeTypeLowering
         context.Sink.Coverage.Lowered(declaration, declaration);
         return type;
     }
-
-    static HashSet<string> SubjectsOf(ResolvedApplicationGraph graph, ArtifactKind kind) =>
-        graph.Artifacts.Where(_ => _.Key.Kind == kind).Select(_ => _.Key.Subject.Value).ToHashSet(StringComparer.Ordinal);
 
     static void OmitEmpty(ResolvedApplicationGraph graph, Dictionary<string, ArtifactDefinition> candidates, LoweringSink sink)
     {

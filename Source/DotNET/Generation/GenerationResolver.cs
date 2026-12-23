@@ -79,16 +79,8 @@ public sealed class GenerationResolver
         var conceptOnlyMembers = TypeUseBindingPolicies.Members(facts);
         var omitted = MissingConceptReferences.OmittedBeforeSplitting(artifacts, conceptRepresentations, conceptOnlyMembers);
         var normalization = MixedSlicePlacementNormalization.Apply(placements, artifacts, omitted, facts, diagnostics);
-        placements = normalization.Placements;
-        var specifications = SpecificationAdmission.Admit(
-            specificationFacts,
-            artifacts,
-            placements,
-            relationships,
-            conceptRepresentations,
-            diagnostics);
 
-        return new()
+        var graph = new ResolvedApplicationGraph
         {
             ConceptOnlyMembers = conceptOnlyMembers,
             MissingConceptReportingMembers = TypeUseBindingPolicies.ReportingMembers(facts),
@@ -100,13 +92,17 @@ public sealed class GenerationResolver
             ConceptValidationRules = conceptValidationRules,
             ValidatorApplications = ValidatorApplicationResolver.Resolve(facts, derivedFacts ?? []),
             ValidatorEntryPoints = [.. facts.OfType<EntryPointFact>().Select(fact => fact.Definition)],
-            Placements = placements,
+            Placements = normalization.Placements,
             PlacementNormalizations = normalization.Records,
             Relationships = relationships,
             SpecificationScenarios = specificationFacts.Scenarios,
             SpecificationSteps = specificationFacts.Steps,
-            SpecificationValues = specificationFacts.Values,
-            Specifications = specifications,
+            SpecificationValues = specificationFacts.Values
+        };
+
+        return graph with
+        {
+            Specifications = SpecificationAdmission.Admit(graph, diagnostics),
             Diagnostics = [.. diagnostics.OrderBy(Canonical.Diagnostic, StringComparer.Ordinal)]
         };
     }

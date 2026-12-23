@@ -14,31 +14,29 @@ internal static class SpecificationAdmission
     };
 
     public static AdmittedSpecificationScenario[] Admit(
-        ResolvedSpecificationFacts facts,
-        IReadOnlyList<ResolvedArtifact> artifacts,
-        IReadOnlyList<ResolvedArtifactPlacement> placements,
-        IReadOnlyList<ResolvedRelationship> relationships,
-        IReadOnlyList<ResolvedConceptRepresentation> conceptRepresentations,
+        ResolvedApplicationGraph graph,
         ICollection<GenerationDiagnostic> diagnostics)
     {
-        var resolvedArtifacts = artifacts.ToDictionary(artifact => Structural.ArtifactKey(artifact.Key), StringComparer.Ordinal);
-        var emittedConcepts = ConceptLowering.Emitted(
-            [.. artifacts.Where(artifact => !artifact.IsConflicted).Select(artifact => artifact.Variants.Single().Definition)],
-            conceptRepresentations);
+        if (graph.SpecificationScenarios.Count == 0)
+        {
+            return [];
+        }
+
+        var (emittedCommands, emittedConcepts) = ScreenplayLowerer.SpecificationBindingInputs(graph);
         var index = new AdmissionIndex(
-            resolvedArtifacts
-                .Where(artifact => !artifact.Value.IsConflicted)
-                .ToDictionary(artifact => artifact.Key, artifact => artifact.Value, StringComparer.Ordinal),
-            placements
+            graph.Artifacts
+                .Where(artifact => !artifact.IsConflicted)
+                .ToDictionary(artifact => Structural.ArtifactKey(artifact.Key), StringComparer.Ordinal),
+            graph.Placements
                 .Where(placement => !placement.IsConflicted)
                 .ToDictionary(placement => Structural.ArtifactKey(placement.Artifact), StringComparer.Ordinal),
-            facts.Steps.ToDictionary(step => Structural.SpecificationStepKey(step.Key), StringComparer.Ordinal),
-            new SpecificationValueAdmission(facts.Values, diagnostics),
-            new SpecificationEventSourceBinding(resolvedArtifacts, relationships, emittedConcepts),
+            graph.SpecificationSteps.ToDictionary(step => Structural.SpecificationStepKey(step.Key), StringComparer.Ordinal),
+            new SpecificationValueAdmission(graph.SpecificationValues, diagnostics),
+            new SpecificationEventSourceBinding(emittedCommands, graph.Relationships, emittedConcepts),
             diagnostics);
         var admitted = new List<AdmittedSpecificationScenario>();
 
-        foreach (var scenario in facts.Scenarios)
+        foreach (var scenario in graph.SpecificationScenarios)
         {
             if (TryAdmit(scenario, index) is { } admittedScenario)
             {
