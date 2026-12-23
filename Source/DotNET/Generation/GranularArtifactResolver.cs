@@ -451,8 +451,7 @@ static class GranularArtifactResolver
 
         var role = roleVariants.SingleOrDefault(ArtifactMemberRoleKind.Unknown);
         isIdentifier = member.Existing?.Property.IsIdentifier == true ||
-                       role == ArtifactMemberRoleKind.EventSourceIdentifier ||
-                       (role == ArtifactMemberRoleKind.Identifier && member.Variant.Definition.Key.Kind == ArtifactKind.ReadModel);
+                       role == ArtifactIdentifierRole.For(member.Variant.Definition.Key.Kind);
         return true;
     }
 
