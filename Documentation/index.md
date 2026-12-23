@@ -32,5 +32,6 @@ Backend store/event-model ownership can be retained as exact scope provenance on
 | `Cratis.Screenplay.Generation` | Deterministic resolution, Screenplay lowering, canonical printing, and compiler verification |
 | `Cratis.Screenplay.Generation.DotNet` | Reusable Roslyn compilation, authored-source, symbol, type-shape, concept, and placement APIs |
 | `Cratis.Screenplay.Generation.DotNet.Vogen` | Optional Vogen concept adapter for host composition |
+| `Cratis.Screenplay.Generation.DotNet.Conformance` | Fixture-based comparison of generated and expected models for adapter specs |
 
-The four packages release in lockstep. Ecosystem adapters and workspace hosts use independent versions.
+The five packages release in lockstep. The conformance kit has no `0.16.0` baseline. Ecosystem adapters and workspace hosts use independent versions.

@@ -7,6 +7,8 @@
     <!-- Cratis -->
     <PackageVersion Include="Cratis.Screenplay" Version="7.31.0" />
     <PackageVersion Include="Cratis.Screenplay.CanonicalCorpus" Version="7.31.0" />
+    <!-- Keep equal to Cratis.Screenplay. -->
+    <PackageVersion Include="Cratis.Screenplay.Conformance" Version="7.31.0-preview" />
     <!-- Microsoft -->
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
     <PackageVersion Include="Microsoft.SourceLink.GitHub" Version="11.0.101" />
