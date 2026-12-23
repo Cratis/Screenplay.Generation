@@ -41,4 +41,33 @@ public static class AdapterConformanceProject
                 documents)
         };
     }
+
+    /// <summary>
+    /// Adds difficult and deliberately invalid C# to a working fixture project. Keep the expected Screenplay unchanged.
+    /// </summary>
+    /// <param name="project">The C# project your adapter already handles. Apply this once and reserve the <c language="text">ConformanceRobustness/</c> source directory for the added files.</param>
+    /// <returns>A new project that keeps the original trees and treats the added files as authored.</returns>
+    public static DotNetProjectCompilation WithRobustnessSources(DotNetProjectCompilation project)
+    {
+        var options = project.Compilation.SyntaxTrees.FirstOrDefault()?.Options as CSharpParseOptions;
+        var documents = RobustnessSources.Parse(options);
+        var trees = documents.Select(document => document.SyntaxTree).ToArray();
+        return project with
+        {
+            Compilation = project.Compilation.AddSyntaxTrees(trees),
+            AuthoredSyntaxTrees = project.AuthoredSyntaxTrees.Concat(trees).ToHashSet(),
+            SourceContext = project.SourceContext is { } context ? ExtendSourceContext(context, documents) : null
+        };
+    }
+
+    static DotNetProjectSourceContext ExtendSourceContext(DotNetProjectSourceContext context, DotNetSourceDocument[] added)
+    {
+        var original = context.Files.Select(entry => new DotNetSourceDocument
+        {
+            SyntaxTree = entry.Key,
+            ProjectRelativePath = entry.Value.ProjectRelativePath,
+            WorkspaceRelativePath = entry.Value.DisplayPath
+        });
+        return DotNetSourcePaths.Create(context.ProjectIdentity, context.Policy, original.Concat(added));
+    }
 }

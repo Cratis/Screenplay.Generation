@@ -903,6 +903,12 @@ Use the `Run` overload with a `Version` argument to test your descriptor's compa
 
 A matching fixture does not prove that relocation or reversing the input order preserves output, or that generated-only declarations are excluded. Keep those checks in your own specs.
 
+### Prove robustness
+
+Start with a fixture that already passes. Use `AdapterConformanceProject.WithRobustnessSources` on a project in that fixture and keep the expected Screenplay unchanged. Run the augmented fixture under a different name if you include both fixtures in the same run.
+
+The added sources are authored C# and contain deliberate compiler errors. A passing fixture shows that the adapter still recognizes the original model despite those errors. A crash or a lost declaration fails the check.
+
 ## Release and adopt the adapter
 
 Before publishing an adapter or a new Generation minor, run:
