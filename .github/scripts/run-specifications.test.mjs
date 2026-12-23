@@ -21,7 +21,7 @@ function pathWithoutPython(directory) {
 }
 
 function fixture(t, options = {}) {
-    const { count = 3, expected = '', missing = -1, exits = {}, totals = {}, documents = {}, noTrx = -1, windows = false, missingPython = false, framework = 'net11.0' } = options;
+    const { count = 4, expected = '', missing = -1, exits = {}, totals = {}, documents = {}, noTrx = -1, windows = false, missingPython = false, framework = 'net11.0' } = options;
     mkdirSync(join(root, '.ai-work'), { recursive: true });
     const directory = mkdtempSync(join(root, '.ai-work/run-specifications-test-'));
     t.after(() => rmSync(directory, { recursive: true }));
@@ -57,21 +57,21 @@ exit ${exits[index] ?? 0}
     return { ...result, directory };
 }
 
-test('runs all three executables and reports their logs and totals', t => {
+test('runs all four executables and reports their logs and totals', t => {
     const result = fixture(t);
     assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.match(result.stdout, /Running 3 specification projects/);
-    assert.equal((result.stdout.match(/executed/g) ?? []).length, 3);
+    assert.match(result.stdout, /Running 4 specification projects/);
+    assert.equal((result.stdout.match(/executed/g) ?? []).length, 4);
     const runs = join(result.directory, 'TestResults');
     const files = readdirSync(join(runs, readdirSync(runs)[0]));
-    assert.equal(files.filter(name => name.endsWith('.trx')).length, 3);
-    assert.equal(files.filter(name => name.endsWith('.log')).length, 3);
+    assert.equal(files.filter(name => name.endsWith('.trx')).length, 4);
+    assert.equal(files.filter(name => name.endsWith('.log')).length, 4);
 });
 
 test('runs specifications for an explicitly selected framework', t => {
     const result = fixture(t, { framework: 'net10.0' });
     assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.equal((result.stdout.match(/executed/g) ?? []).length, 3);
+    assert.equal((result.stdout.match(/executed/g) ?? []).length, 4);
 });
 
 test('requires Python before starting any project', t => {
@@ -82,11 +82,11 @@ test('requires Python before starting any project', t => {
 });
 
 test('rejects an empty or incomplete project population', async t => {
-    for (const count of [0, 2, 4]) {
+    for (const count of [0, 3, 5]) {
         await t.test(`${count} projects`, child => {
             const result = fixture(child, { count });
             assert.equal(result.status, 2);
-            assert.match(result.stdout, new RegExp(`Expected 3 specification projects, found ${count}`));
+            assert.match(result.stdout, new RegExp(`Expected 4 specification projects, found ${count}`));
         });
     }
 });
@@ -103,7 +103,7 @@ test('waits for every project and preserves the first nonzero child status', t =
     assert.equal(result.status, 7);
     assert.match(result.stdout, /::error::Project0.Specs exited with 7/);
     assert.match(result.stdout, /::error::Project1.Specs exited with 3/);
-    assert.equal((result.stdout.match(/executed/g) ?? []).length, 3);
+    assert.equal((result.stdout.match(/executed/g) ?? []).length, 4);
 });
 
 test('accepts an explicit expected-project count', t => {

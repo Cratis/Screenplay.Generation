@@ -9,7 +9,7 @@
 #
 # Usage: verify-package-consumers.sh [current-version] [local-package-feed]
 #   current-version      version of the current packages; defaults to the PR sentinel
-#   local-package-feed   directory containing all four current packages
+#   local-package-feed   directory containing all five current packages
 
 set -euo pipefail
 
@@ -24,7 +24,8 @@ for package in \
     Cratis.Screenplay.Generation.Contracts \
     Cratis.Screenplay.Generation \
     Cratis.Screenplay.Generation.DotNet \
-    Cratis.Screenplay.Generation.DotNet.Vogen; do
+    Cratis.Screenplay.Generation.DotNet.Vogen \
+    Cratis.Screenplay.Generation.DotNet.Conformance; do
     package_path="$LOCAL_FEED/$package.$CURRENT_VERSION.nupkg"
     if [ ! -f "$package_path" ]; then
         echo "Missing current package: $package_path" >&2
@@ -2224,3 +2225,141 @@ CSHARP
 echo "Restoring a clean runner against current package version $CURRENT_VERSION..."
 dotnet restore "$RUNNER_DIR/CurrentRunner.csproj" --configfile "$WORK_DIR/nuget.config" --nologo
 dotnet run --project "$RUNNER_DIR/CurrentRunner.csproj" --no-restore --configuration Release
+
+CONFORMANCE_DIR="$WORK_DIR/ConformanceConsumer"
+mkdir -p "$CONFORMANCE_DIR"
+cat >"$CONFORMANCE_DIR/ConformanceConsumer.csproj" <<PROJECT
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Cratis.Screenplay.Generation.DotNet.Conformance" Version="$CURRENT_VERSION" />
+  </ItemGroup>
+</Project>
+PROJECT
+
+cat >"$CONFORMANCE_DIR/Program.cs" <<'CSHARP'
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+using Cratis.Screenplay.Generation;
+using Cratis.Screenplay.Generation.DotNet;
+using Cratis.Screenplay.Generation.DotNet.Conformance;
+using Microsoft.CodeAnalysis;
+
+var project = AdapterConformanceProject.Create(
+    "Banking",
+    new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["AccountNumber.cs"] = """
+            [AccountConcept] sealed class AccountNumber;
+            sealed class AccountConceptAttribute : System.Attribute;
+            """
+    },
+    [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)]);
+
+var fixture = new AdapterConformanceFixture
+{
+    Name = "Account number concept",
+    Projects = [project],
+    Domain = "Banking",
+    ExpectedScreenplay = """
+        domain Banking
+
+        concept AccountNumber : String
+          file AccountNumber.cs
+        """
+};
+
+if (args is ["different"])
+{
+    fixture = fixture with
+    {
+        ExpectedScreenplay = fixture.ExpectedScreenplay.Replace("AccountNumber : String", "AccountNumber : Int", StringComparison.Ordinal)
+    };
+}
+
+var roster = new[] { DotNetAdapterRegistration.ForLegacy(new AccountConceptAdapter()) };
+var result = AdapterConformance.Run(roster, [fixture]);
+Console.WriteLine(result.Report);
+if (result.ComparedFixtures != 1 || result.Failures.Any(failure => failure.Kind != AdapterConformanceFailureKind.ModelDifference))
+{
+    return 2;
+}
+
+return result.IsConformant ? 0 : 1;
+
+sealed class AccountConceptAdapter : IDotNetScreenplayAdapter
+{
+    public AdapterIdentity Identity { get; } = new() { Id = "account-concept", Version = "1.0.0" };
+
+    public bool CanAnalyze(DotNetAnalysisContext context) =>
+        context.Projects.Any(project => FindMarkedType(project) is not null);
+
+    public AdapterContribution Analyze(DotNetAnalysisContext context, DotNetAdapterOptions options)
+    {
+        var facts = new List<GenerationFact>();
+        foreach (var project in context.Projects)
+        {
+            if (FindMarkedType(project) is not { } type)
+            {
+                continue;
+            }
+
+            var evidence = new Evidence
+            {
+                Adapter = Identity,
+                Strength = EvidenceStrength.Exact,
+                Source = DotNetSource.RangeForProject(type.Locations[0], project)
+            };
+            facts.AddRange(DotNetConceptFacts.Emit(
+                type, project.Compilation.GetSpecialType(SpecialType.System_String), project.SubjectForType(type), evidence));
+        }
+
+        return new() { Adapter = Identity, Facts = facts };
+    }
+
+    static INamedTypeSymbol? FindMarkedType(DotNetProjectCompilation project)
+    {
+        var type = project.Compilation.GetTypeByMetadataName("AccountNumber");
+        var marker = project.Compilation.GetTypeByMetadataName("AccountConceptAttribute");
+        return type is not null && marker is not null &&
+            type.Locations.Any(location => location.SourceTree is { } tree && project.AuthoredSyntaxTrees.Contains(tree)) &&
+            type.GetAttributes().Any(attribute => SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, marker))
+            ? type
+            : null;
+    }
+}
+CSHARP
+
+echo "Checking that the conformance package does not ship or expose its source-only dependency..."
+python3 - "$LOCAL_FEED/Cratis.Screenplay.Generation.DotNet.Conformance.$CURRENT_VERSION.nupkg" <<'PYTHON'
+import sys
+import xml.etree.ElementTree as ET
+import zipfile
+
+with zipfile.ZipFile(sys.argv[1]) as package:
+    entries = package.namelist()
+    manifest = next(name for name in entries if name.endswith(".nuspec"))
+    metadata = ET.fromstring(package.read(manifest))
+    dependencies = metadata.findall(".//{*}dependency")
+    if any(dependency.attrib.get("id", "").lower() == "cratis.screenplay.conformance" for dependency in dependencies):
+        raise SystemExit("The conformance package exposes its source-only dependency in the nuspec.")
+    if any(name.lower().startswith("contentfiles/") for name in entries):
+        raise SystemExit("The conformance package contains source content files.")
+PYTHON
+
+echo "Running the conformance consumer against candidate package version $CURRENT_VERSION..."
+dotnet restore "$CONFORMANCE_DIR/ConformanceConsumer.csproj" --configfile "$WORK_DIR/nuget.config" --nologo
+dotnet build "$CONFORMANCE_DIR/ConformanceConsumer.csproj" --no-restore --configuration Release --nologo
+dotnet run --project "$CONFORMANCE_DIR/ConformanceConsumer.csproj" --no-build --no-restore --configuration Release
+status=0
+dotnet run --project "$CONFORMANCE_DIR/ConformanceConsumer.csproj" --no-build --no-restore --configuration Release -- different || status=$?
+if [[ $status -ne 1 ]]; then
+    echo "Expected the differing conformance fixture to exit 1, got $status." >&2
+    exit 1
+fi

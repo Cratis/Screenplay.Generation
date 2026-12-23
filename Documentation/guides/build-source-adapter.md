@@ -24,14 +24,15 @@ flowchart LR
 | `Cratis.Screenplay.Generation` | Resolution, lowering, canonical printing, and compiler verification |
 | `Cratis.Screenplay.Generation.DotNet` | Roslyn analysis, source evidence, type shapes, `DotNetConceptFacts`, `DotNetCompositeTypeFacts`, and source placement |
 | `Cratis.Screenplay.Generation.DotNet.Vogen` | Optional Vogen source adapter composed by a host; ecosystem adapters do not need it unless they own that composition |
+| `Cratis.Screenplay.Generation.DotNet.Conformance` | Fixture checks for source adapters; use in adapter specs, not in the analyzed application |
 
-Only these four Generation packages release in lockstep. Ecosystem adapters and hosts have independent versions.
+These five Generation packages release in lockstep. The conformance kit has no `0.16.0` baseline. Ecosystem adapters and hosts have independent versions.
 
 | Project role | Typical references |
 | --- | --- |
 | Adapter library | Contracts + DotNet |
 | Composition host | Generation + every explicitly selected adapter |
-| Adapter specs | Adapter library + Roslyn CSharp + specification packages |
+| Adapter specs | Adapter library + Roslyn CSharp + specification packages; add the conformance kit to compare fixture models |
 | Analyzed application | Its own framework packages only; it does not reference Generation |
 
 Keep runtime packages for the framework you analyze out of the adapter whenever Roslyn metadata names can express the contract. This avoids loading one framework version into a host that analyzes another version.
@@ -801,6 +802,106 @@ Use these implementations as examples only:
 - [Vogen concept adapter](https://github.com/Cratis/Screenplay.Generation/blob/main/Source/DotNET/Generation.DotNet.Vogen/VogenConceptScreenplayAdapter.cs)
 - [Arc source adapter](https://github.com/Cratis/Arc)
 - [Critter Stack source adapter](https://github.com/Cratis/Screenplay.CritterStack)
+
+### Run the conformance kit
+
+Reference `Cratis.Screenplay.Generation.DotNet.Conformance` from your spec project. Keep fixtures in your adapter's repository, where you can supply the source and metadata references for the framework it analyzes. You can use expected Screenplay from the canonical corpus when it describes the same application.
+
+This complete console example exercises a small marker adapter. In your specs, pass your own adapter registrations and use the result's `Report` as the assertion message. The kit compares compiled models, so formatting does not have to match.
+
+```csharp
+using Cratis.Screenplay.Generation;
+using Cratis.Screenplay.Generation.DotNet;
+using Cratis.Screenplay.Generation.DotNet.Conformance;
+using Microsoft.CodeAnalysis;
+
+var project = AdapterConformanceProject.Create(
+    "Banking",
+    new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["AccountNumber.cs"] = """
+            [AccountConcept] sealed class AccountNumber;
+            sealed class AccountConceptAttribute : System.Attribute;
+            """
+    },
+    [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)]);
+
+var fixture = new AdapterConformanceFixture
+{
+    Name = "Account number concept",
+    Projects = [project],
+    Domain = "Banking",
+    ExpectedScreenplay = """
+        domain Banking
+
+        concept AccountNumber : String
+          file AccountNumber.cs
+        """
+};
+
+var roster = new[] { DotNetAdapterRegistration.ForLegacy(new AccountConceptAdapter()) };
+var result = AdapterConformance.Run(roster, [fixture]);
+Console.WriteLine(result.Report);
+return result.IsConformant ? 0 : 1;
+
+sealed class AccountConceptAdapter : IDotNetScreenplayAdapter
+{
+    public AdapterIdentity Identity { get; } = new() { Id = "account-concept", Version = "1.0.0" };
+
+    public bool CanAnalyze(DotNetAnalysisContext context) =>
+        context.Projects.Any(project => FindMarkedType(project) is not null);
+
+    public AdapterContribution Analyze(DotNetAnalysisContext context, DotNetAdapterOptions options)
+    {
+        var facts = new List<GenerationFact>();
+        foreach (var project in context.Projects)
+        {
+            if (FindMarkedType(project) is not { } type)
+            {
+                continue;
+            }
+
+            var evidence = new Evidence
+            {
+                Adapter = Identity,
+                Strength = EvidenceStrength.Exact,
+                Source = DotNetSource.RangeForProject(type.Locations[0], project)
+            };
+            facts.AddRange(DotNetConceptFacts.Emit(
+                type, project.Compilation.GetSpecialType(SpecialType.System_String), project.SubjectForType(type), evidence));
+        }
+
+        return new() { Adapter = Identity, Facts = facts };
+    }
+
+    static INamedTypeSymbol? FindMarkedType(DotNetProjectCompilation project)
+    {
+        var type = project.Compilation.GetTypeByMetadataName("AccountNumber");
+        var marker = project.Compilation.GetTypeByMetadataName("AccountConceptAttribute");
+        return type is not null && marker is not null &&
+            type.Locations.Any(location => location.SourceTree is { } tree && project.AuthoredSyntaxTrees.Contains(tree)) &&
+            type.GetAttributes().Any(attribute => SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, marker))
+            ? type
+            : null;
+    }
+}
+```
+
+Use the `Run` overload with a `Version` argument to test your descriptor's compatible host range. If the adapter cannot represent part of the source, leave that behavior out of the expected model and list its diagnostic code in `ExpectedDiagnostics`. Expected codes must appear; any other warning or error fails the fixture.
+
+| Failure | Meaning |
+| --- | --- |
+| `NoFixtures` | No cases were supplied. |
+| `InvalidFixture` | The fixture is missing a unique name, a project, or valid expected Screenplay. |
+| `AdapterRefused` | The runner blocked an adapter, for example because the host version was incompatible. |
+| `AdapterNotApplicable` | No adapter applied to a fixture, or one roster member was never exercised. |
+| `AdapterFailed` | An adapter or the generator failed to complete. |
+| `MissingDiagnostic` | A declared diagnostic code was not reported. |
+| `UnexpectedDiagnostic` | An undeclared warning or error was reported. |
+| `InvalidGeneratedModel` | The generated model could not be compiled or normalized. |
+| `ModelDifference` | The compiled models differ. The report shows the path and both values. |
+
+A matching fixture does not prove that relocation or reversing the input order preserves output, or that generated-only declarations are excluded. Keep those checks in your own specs.
 
 ## Release and adopt the adapter
 

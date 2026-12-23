@@ -14,7 +14,7 @@ if ! command -v python3 >/dev/null; then
 fi
 configuration=${1:-Release}
 framework=${2:-net11.0}
-expected=${EXPECTED_SPECIFICATION_PROJECTS:-3}
+expected=${EXPECTED_SPECIFICATION_PROJECTS:-4}
 shopt -s nullglob
 projects=("$root"/Source/DotNET/*.Specs/*.Specs.csproj)
 if [[ ${#projects[@]} -ne $expected ]]; then

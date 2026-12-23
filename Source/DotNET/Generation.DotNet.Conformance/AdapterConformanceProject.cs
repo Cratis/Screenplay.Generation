@@ -1,0 +1,44 @@
+// Copyright (c) Cratis. All rights reserved.
+// Licensed under the MIT license. See LICENSE file in the project root for full license information.
+
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+namespace Cratis.Screenplay.Generation.DotNet.Conformance;
+
+/// <summary>
+/// Creates in-memory source projects for conformance fixtures without loading files or an MSBuild workspace.
+/// </summary>
+public static class AdapterConformanceProject
+{
+    /// <summary>
+    /// Creates a C# library compilation with a stable source location for every supplied file.
+    /// </summary>
+    /// <param name="name">The logical name and source identity of the project.</param>
+    /// <param name="sources">The source text keyed by portable, project-relative path. Every supplied file is treated as authored.</param>
+    /// <param name="references">The platform and library metadata references needed by the source.</param>
+    /// <returns>A project compilation that can be included in a fixture.</returns>
+    public static DotNetProjectCompilation Create(
+        string name,
+        IReadOnlyDictionary<string, string> sources,
+        IEnumerable<MetadataReference> references)
+    {
+        var documents = sources.OrderBy(source => source.Key, StringComparer.Ordinal).Select(source => new DotNetSourceDocument
+        {
+            SyntaxTree = CSharpSyntaxTree.ParseText(source.Value, path: source.Key),
+            ProjectRelativePath = source.Key,
+            WorkspaceRelativePath = source.Key
+        }).ToArray();
+        var trees = documents.Select(document => document.SyntaxTree).ToArray();
+        return new()
+        {
+            Name = name,
+            Compilation = CSharpCompilation.Create(name, trees, references, new(OutputKind.DynamicallyLinkedLibrary)),
+            AuthoredSyntaxTrees = trees.ToHashSet(),
+            SourceContext = DotNetSourcePaths.Create(
+                name,
+                new() { DisplayRoot = DotNetSourceDisplayRoot.Project, CasePolicy = DotNetSourcePathCasePolicy.Ordinal },
+                documents)
+        };
+    }
+}

@@ -12,6 +12,7 @@ Screenplay.Generation is part of the Cratis model-first layer — [Studio](https
 | `Cratis.Screenplay.Generation` | Deterministic fact resolution, Screenplay lowering, canonical printing, and compiler verification |
 | `Cratis.Screenplay.Generation.DotNet` | Reusable Roslyn compilation, symbol, authored-source, and type-shape APIs for .NET adapter authors |
 | `Cratis.Screenplay.Generation.DotNet.Vogen` | Authored-source Vogen value-object discovery as neutral concept, primitive-representation, and named validation-rule facts |
+| `Cratis.Screenplay.Generation.DotNet.Conformance` | Fixture checks that compare generated and expected Screenplay models |
 
 Framework adapters remain owned by their source ecosystems:
 
@@ -22,7 +23,7 @@ See [Build a .NET source adapter](Documentation/guides/build-source-adapter.md) 
 
 ## Compatibility baseline and later releases
 
-`0.16.0` is the package-validation compatibility baseline: every package is checked for API compatibility against it when it is packed. It is not the latest release. Newer lockstep releases are listed on the [GitHub releases page](https://github.com/Cratis/Screenplay.Generation/releases) and on [NuGet](https://www.nuget.org/packages/Cratis.Screenplay.Generation). Capabilities marked "No" for the baseline were added after it, additively.
+`0.16.0` is the package-validation compatibility baseline: the four original packages are checked for API compatibility against it when packed. The conformance kit has no `0.16.0` baseline. `0.16.0` is not the latest release. Newer lockstep releases are listed on the [GitHub releases page](https://github.com/Cratis/Screenplay.Generation/releases) and on [NuGet](https://www.nuget.org/packages/Cratis.Screenplay.Generation). Capabilities marked "No" for the baseline were added after it, additively.
 
 | Capability | In the `0.16.0` baseline | In later releases and `main` |
 | --- | ---: | ---: |
@@ -369,7 +370,7 @@ When an authored framework extension can alter discovery or runtime conventions 
 
 ## Build and test
 
-The specifications use Cratis.Specifications 5.0 and the native xUnit v3 executable runner. The .NET 11 RC SDK is required to build. The three dedicated specification projects default to .NET 11 in Debug and Release and also run on .NET 10; the four libraries target net10.0 and net11.0 in Release and remain libraries.
+The specifications use Cratis.Specifications 5.0 and the native xUnit v3 executable runner. The .NET 11 RC SDK is required to build. The four dedicated specification projects default to .NET 11 in Debug and Release and also run on .NET 10; the five libraries target net10.0 and net11.0 in Release and remain libraries.
 
 ```shell
 dotnet build Screenplay.Generation.slnx --configuration Debug
@@ -382,7 +383,7 @@ dotnet pack Screenplay.Generation.slnx --no-build --configuration Release -o Art
 ./scripts/verify-package-consumers.sh 9999.0.0 Artifacts/NuGet
 ```
 
-The runner executes all three specification projects in parallel and writes fresh logs and TRX files under `TestResults/`. Missing projects or executables, nonzero child exits, and missing, invalid, or zero-test TRX results fail the run. Run `bash .github/scripts/run-specifications.sh --self-test` to exercise these guards (Node.js required); validating TRX results requires Python 3.
+The runner executes all four specification projects in parallel and writes fresh logs and TRX files under `TestResults/`. Missing projects or executables, nonzero child exits, and missing, invalid, or zero-test TRX results fail the run. Run `bash .github/scripts/run-specifications.sh --self-test` to exercise these guards (Node.js required); validating TRX results requires Python 3.
 
 Run one project directly (append `.exe` on Windows):
 
@@ -398,7 +399,7 @@ Source/DotNET/Generation.Specs/bin/Debug/net11.0/Cratis.Screenplay.Generation.Sp
 
 `dotnet test Screenplay.Generation.slnx --configuration Debug --no-build` and IDE test explorers remain supported through the VSTest adapter; no Microsoft.Testing.Platform configuration is required. For Release, use `--configuration Release`.
 
-Package validation runs during pack against the compatibility baseline, `0.16.0`, for all four packages. The baseline is chosen on purpose and does not move with each release. Baseline strict mode remains disabled so intentional compatible additions are accepted while removals and signature changes still fail; only the intentional removal of the .NET 8 and .NET 9 package targets is suppressed in the compatibility suppression files. The sentinel version must be applied to both the Release build and the no-build pack so package and assembly versions agree. The consumer smoke keeps clean legacy binaries compiled against the `0.1.0` core and `0.5.0` Vogen ancestry and runs them unchanged with current packages. A separate clean current-source consumer compiles only against the candidate packages and verifies the current authored-source, shared symbol helpers, declared concept nomination, neutral-fact, resolver, Vogen, adapter-composition, and deterministic compiler-verified generation APIs.
+Package validation runs during pack against the compatibility baseline, `0.16.0`, for the four original packages. All five packages release in lockstep. The conformance kit has no `0.16.0` baseline and is checked for compatibility between its target frameworks. The baseline is chosen on purpose and does not move with each release. Baseline strict mode remains disabled so intentional compatible additions are accepted while removals and signature changes still fail; only the intentional removal of the .NET 8 and .NET 9 package targets is suppressed in the compatibility suppression files. The sentinel version must be applied to both the Release build and the no-build pack so package and assembly versions agree. The consumer smoke keeps clean legacy binaries compiled against the `0.1.0` core and `0.5.0` Vogen ancestry and runs them unchanged with current packages. A separate clean current-source consumer compiles only against the candidate packages and verifies the current authored-source, shared symbol helpers, declared concept nomination, neutral-fact, resolver, Vogen, adapter-composition, and deterministic compiler-verified generation APIs.
 
 All builds require zero errors and zero warnings. Generated Screenplay output must compile and remain stable through print/compile/print.
 

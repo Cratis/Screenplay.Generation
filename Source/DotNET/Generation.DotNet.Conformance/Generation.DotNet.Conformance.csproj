@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <AssemblyName>Cratis.Screenplay.Generation.DotNet.Conformance</AssemblyName>
+        <RootNamespace>Cratis.Screenplay.Generation.DotNet.Conformance</RootNamespace>
+        <IsPackable>true</IsPackable>
+        <IsTestProject>false</IsTestProject>
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
+        <Description>Fixture-based conformance checks for Cratis Screenplay source adapters</Description>
+        <!-- First release: no package baseline exists yet. -->
+        <PackageValidationBaselineVersion></PackageValidationBaselineVersion>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Cratis.Screenplay.Conformance" PrivateAssets="All" GeneratePathProperty="true" />
+        <ProjectReference Include="../Generation/Generation.csproj" />
+        <ProjectReference Include="../Generation.DotNet/Generation.DotNet.csproj" />
+    </ItemGroup>
+
+    <!-- The repository's analyzer settings do not apply to source in the NuGet cache. Mark only the imported files as generated. -->
+    <Target Name="_MarkImportedConformanceSources" BeforeTargets="CoreCompile" DependsOnTargets="PrepareForBuild;RunProduceContentAssets">
+        <PropertyGroup>
+            <_ConformanceContentPath Condition="'$(PkgCratis_Screenplay_Conformance)' != ''">$([MSBuild]::NormalizeDirectory('$(PkgCratis_Screenplay_Conformance)', 'contentFiles'))</_ConformanceContentPath>
+            <_ConformanceAnalyzerConfig>$(IntermediateOutputPath)ImportedConformance.globalconfig</_ConformanceAnalyzerConfig>
+        </PropertyGroup>
+        <ItemGroup>
+            <_ImportedConformanceSource Include="@(Compile)" Condition="'%(Compile.NuGetPackageId)' == 'Cratis.Screenplay.Conformance' Or ('%(Compile.NuGetPackageId)' == '' And '$(_ConformanceContentPath)' != '' And $([System.String]::Copy('%(Compile.FullPath)').StartsWith('$(_ConformanceContentPath)')))" />
+        </ItemGroup>
+        <WriteLinesToFile File="$(_ConformanceAnalyzerConfig)"
+                          Lines="is_global = true;@(_ImportedConformanceSource->'[%(FullPath)]%0Agenerated_code = true')"
+                          Overwrite="true" WriteOnlyWhenDifferent="true" />
+        <ItemGroup>
+            <EditorConfigFiles Include="$(_ConformanceAnalyzerConfig)" />
+            <FileWrites Include="$(_ConformanceAnalyzerConfig)" />
+        </ItemGroup>
+    </Target>
+</Project>
