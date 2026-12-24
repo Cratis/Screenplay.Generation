@@ -65,7 +65,7 @@ internal static class GenerationFactDispositionCalculator
     static CalculatedFact Calculate(GenerationFact fact, bool hasConflictingIdentity, CalculationContext context)
     {
         var record = CalculateStructural(fact, hasConflictingIdentity, context);
-        if (record.Disposition != GenerationFactDisposition.Lowered || BackendScopeFactReferences.Of(fact).Count == 0)
+        if (!CanLoseBackendScope(record))
         {
             return context.Complete(record);
         }
@@ -152,7 +152,9 @@ internal static class GenerationFactDispositionCalculator
         var key = PlacementNormalization.SemanticKey(fact, context.Graph);
         if (key is not null && context.Coverage.Lowered.Contains(key))
         {
-            return Record(fact, GenerationFactDisposition.Lowered);
+            return fact is ProductionMappingFact
+                ? LoweredProductionMapping(fact, context)
+                : Record(fact, GenerationFactDisposition.Lowered);
         }
 
         if (fact is ArtifactPlacementFact placement && IsWeakerPlacement(placement, context.Graph))
@@ -164,6 +166,30 @@ internal static class GenerationFactDispositionCalculator
             ? Omitted(fact, context)
             : Unclassified(fact);
     }
+
+    /// <summary>
+    /// A written production mapping keeps its diagnostics; it is only partially lowered when something it stated was left out.
+    /// </summary>
+    /// <param name="fact">The production mapping fact.</param>
+    /// <param name="context">The calculation context.</param>
+    /// <returns>The fact record.</returns>
+    static GenerationFactRecord LoweredProductionMapping(GenerationFact fact, CalculationContext context)
+    {
+        var diagnostics = CanonicalDiagnostics(context, AssociatedDiagnostics(fact, context));
+        var isPartial = diagnostics.Any(diagnostic =>
+            diagnostic.Code == GenerationDiagnosticCodes.UnusableEventPropertyMapping ||
+            diagnostic.Code == GenerationDiagnosticCodes.BackendScopeNotSupported);
+        return Record(fact, isPartial ? GenerationFactDisposition.PartiallyLowered : GenerationFactDisposition.Lowered) with
+        {
+            Diagnostics = diagnostics
+        };
+    }
+
+    // A production mapping that already carries diagnostics has gathered its backend scope diagnostics with them.
+    static bool CanLoseBackendScope(GenerationFactRecord record) =>
+        record.Disposition == GenerationFactDisposition.Lowered &&
+        BackendScopeFactReferences.Of(record.Fact).Count != 0 &&
+        (record.Fact is not ProductionMappingFact || record.Diagnostics.IsEmpty);
 
     static GenerationFactRecord Record(GenerationFact fact, GenerationFactDisposition disposition) => new()
     {

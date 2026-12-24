@@ -23,10 +23,9 @@ internal static class ArtifactLowering
             .Where(_ => _.Name is not null)
             .ToArray();
         var produces = loweredProductionRelationships
-            .Select(_ => _.Name!)
-            .Distinct(StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal)
-            .Select(_ => new ProducesSyntax(_, null, [], Generated))
+            .GroupBy(_ => _.Name!, _ => _.Relationship, StringComparer.Ordinal)
+            .OrderBy(_ => _.Key, StringComparer.Ordinal)
+            .Select(_ => new ProducesSyntax(_.Key, null, ProductionMappingLowering.Build(definition, _.Key, [.. _], context), Generated))
             .ToArray();
         var loweredReadRelationships = context.RelationshipsFrom(definition.Key, RelationshipKind.Reads)
             .Select(_ => (Relationship: _, Name: context.ArtifactName(_.Key.Target, ArtifactKind.ReadModel, _.Key.TargetScope)))
