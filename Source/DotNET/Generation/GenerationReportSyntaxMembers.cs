@@ -49,6 +49,7 @@ internal sealed class GenerationReportSyntaxMembers<TNode>
     {
         null => false,
         bool flag => flag,
+        string => true,
         IEnumerable items => items.Cast<object?>().Any(),
         _ => true
     };
