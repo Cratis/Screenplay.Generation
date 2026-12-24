@@ -51,20 +51,21 @@ public class conformance_vectors : a_report_fixture
 
     protected Vector GenerateVector(string name)
     {
-        var result = Report(name switch
-        {
-            "all-meaning-kinds" => WithFacts(AllKinds()),
-            "represented-with-loss" => Realized(),
-            "derived-lineage" => DerivedLineage(),
-            "without-meaning" => WithFacts(Event("AccountClosed", "Close", Property("accountId", "Uuid") with { IsIdentifier = true })),
-            _ => throw new ArgumentOutOfRangeException(nameof(name), name, "Unknown conformance vector.")
-        });
-
+        var result = GenerateReport(name);
         return new(
             [.. result.CanonicalBytes],
             Encoding.UTF8.GetBytes(result.Definition.Source),
             Encoding.UTF8.GetBytes($"{result.ReportBytes!.Value}\n"));
     }
+
+    protected GenerationReportResult GenerateReport(string name) => Report(name switch
+    {
+        "all-meaning-kinds" => WithFacts(AllKinds()),
+        "represented-with-loss" => Realized(),
+        "derived-lineage" => DerivedLineage(),
+        "without-meaning" => WithFacts(Event("AccountClosed", "Close", Property("accountId", "Uuid") with { IsIdentifier = true })),
+        _ => throw new ArgumentOutOfRangeException(nameof(name), name, "Unknown conformance vector.")
+    });
 
     static void RequireScratchDirectory(DirectoryInfo directory)
     {

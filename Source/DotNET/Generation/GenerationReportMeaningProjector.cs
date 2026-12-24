@@ -11,14 +11,14 @@ namespace Cratis.Screenplay.Generation;
 
 static class GenerationReportMeaningProjector
 {
-    public static (ImmutableArray<GenerationReportMeaning> Entries, IReadOnlyDictionary<object, string> Ids, bool HasInvalidIdentifier) Project(ApplicationSyntax application)
+    public static (ImmutableArray<GenerationReportMeaning> Entries, IReadOnlyDictionary<object, string> Ids, ImmutableArray<GenerationReportOmission> Omissions, bool HasInvalidIdentifier) Project(ApplicationSyntax application)
     {
         var declarations = application.Concepts.Select(concept => Declaration(concept, "concept", concept.Name, Concept(concept), []))
             .Concat((application.Types ?? []).Select(type => Declaration(type, "type", type.Name, Properties(type.Properties), [])))
             .Concat(application.Modules.SelectMany(module => module.Features.SelectMany(feature => Feature(feature, [module.Name]))))
             .ToArray();
         var (entries, ids) = Identify(declarations);
-        return (entries, ids, declarations.Any(declaration => !declaration.HasValidIdentifier));
+        return (entries, ids, new GenerationReportOmissionProjector(ids).Project(application), declarations.Any(declaration => !declaration.HasValidIdentifier));
     }
 
     // Syntax records have value equality, so declarations are told apart by reference.
@@ -107,11 +107,12 @@ static class GenerationReportMeaningProjector
         ("rules", Items(reducer.Rules.Select(rule => Define(("event", Text(rule.Event)))))));
 
     static GenerationReportArrayValue Validations(IEnumerable<ValidateSyntax> validations) => Items(validations
-        .Cast<DeclarativeValidateSyntax>()
+        .OfType<DeclarativeValidateSyntax>()
         .SelectMany(validation => validation.Rules)
+        .Where(GenerationReportSyntaxCoverage.IsRepresented)
         .Select(rule => Define(
             ("property", Text(rule.Property)),
-            ("predicate", Text(((PathExpressionSyntax)rule.Value!).Path)),
+            ("predicate", Text((rule.Value as PathExpressionSyntax)?.Path)),
             ("message", Text(rule.Message)))));
 
     static GenerationReportObjectValue TypeUse(TypeRefSyntax type) => Define(
@@ -158,7 +159,7 @@ static class GenerationReportMeaningProjector
             ("phase", Text(phase)),
             ("kind", Text(kind)),
             ("artifact", Text(artifact)),
-            ("eventSource", eventSource is null ? null : Literal((LiteralExpressionSyntax)eventSource)),
+            ("eventSource", eventSource is null ? null : Literal(eventSource)),
             ("values", Mappings(values)));
 
     static GenerationReportObjectValue QueryStep(SpecificationQuerySyntax query) => Define(
@@ -168,17 +169,19 @@ static class GenerationReportMeaningProjector
         ("arguments", Mappings(query.Arguments)),
         ("results", Items(query.Results.Select(result => Define(("values", Mappings(result.Properties)))))));
 
-    static GenerationReportArrayValue Mappings(IEnumerable<PropertyMappingSyntax> mappings) => Items(mappings.Select(mapping => Define(
-        ("name", Text(mapping.Property)),
-        ("value", Literal((LiteralExpressionSyntax)mapping.Source)))));
+    static GenerationReportArrayValue Mappings(IEnumerable<PropertyMappingSyntax> mappings) => Items(mappings
+        .Where(GenerationReportSyntaxCoverage.IsRepresented)
+        .Select(mapping => Define(
+            ("name", Text(mapping.Property)),
+            ("value", Literal(mapping.Source)))));
 
-    static GenerationReportObjectValue Literal(LiteralExpressionSyntax literal) => literal.Value switch
+    static GenerationReportObjectValue? Literal(ExpressionSyntax expression) => expression is not LiteralExpressionSyntax literal ? null : literal.Value switch
     {
         null => Define(("kind", Text("null"))),
         string text => Define(("kind", Text("text")), ("value", Text(text))),
         bool boolean => Define(("kind", Text("boolean")), ("value", new GenerationReportBooleanValue { Value = boolean })),
         double number => Define(("kind", Text("number")), ("value", Text(number.ToString("R", CultureInfo.InvariantCulture)))),
-        _ => throw new InvalidOperationException("Unclassified lowered specification literal.")
+        _ => null
     };
 
     static GenerationReportObjectValue Define(params (string Name, GenerationReportValue? Value)[] members) => new()
