@@ -14,6 +14,7 @@ static class GenerationFactCapabilityMap
         (typeof(ArtifactPlacementFact), GenerationFactCapability.ArtifactPlacement),
         (typeof(ArtifactSourcePlacementCandidateFact), GenerationFactCapability.ArtifactSourcePlacementCandidate),
         (typeof(RelationshipFact), GenerationFactCapability.Relationship),
+        (typeof(ProductionMappingFact), GenerationFactCapability.ProductionMapping),
         (typeof(ConceptRepresentationFact), GenerationFactCapability.ConceptRepresentation),
         (typeof(ConceptAttributeFact), GenerationFactCapability.ConceptAttribute),
         (typeof(ConceptValidationRuleFact), GenerationFactCapability.ConceptValidationRule),

@@ -41,6 +41,9 @@ internal static partial class GenerationFactSemanticKey
     public static string Relationship(RelationshipDefinition definition) =>
         Structural.SemanticKey("relationship", Structural.Relationship(definition));
 
+    public static string ProductionMapping(ProductionMappingDefinition definition) =>
+        Structural.SemanticKey("production-mapping", Structural.ProductionMapping(definition));
+
     public static string ConceptRepresentation(ConceptRepresentationDefinition definition) =>
         Structural.SemanticKey("concept-representation", Structural.ConceptRepresentation(definition));
 

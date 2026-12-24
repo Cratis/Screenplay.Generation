@@ -24,6 +24,7 @@ internal static partial class GenerationFactSemanticKey
     static string? DomainKey(GenerationFact fact) => fact switch
     {
         RelationshipFact relationship => Relationship(relationship.Definition),
+        ProductionMappingFact production => ProductionMapping(production.Definition),
         ConceptRepresentationFact representation => ConceptRepresentation(representation.Definition),
         ConceptAttributeFact attribute => ConceptAttribute(attribute.Definition),
         ConceptValidationRuleFact validation => ConceptValidationRule(validation.Definition),

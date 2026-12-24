@@ -21,6 +21,9 @@ static class DomainFactAdmissionValidator
             case RelationshipFact relationship:
                 ValidateRelationship(relationship, path, context);
                 break;
+            case ProductionMappingFact production:
+                ProductionMappingFactAdmissionValidator.Validate(production, path, context);
+                break;
             default:
                 ValidateConceptFamily(fact, path, context);
                 break;

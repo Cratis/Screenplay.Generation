@@ -46,6 +46,9 @@ internal sealed class LoweringContext(
             .Select(_ => _.Variants.Single().Definition)
     ];
 
+    readonly IReadOnlyDictionary<string, ResolvedProductionMapping> _productionMappings =
+        graph.ProductionMappings.ToDictionary(_ => Structural.RelationshipKey(_.Production), StringComparer.Ordinal);
+
     public LoweringSink Sink { get; } = sink;
 
     public static SubjectId? CompositeSubject(TypeReferenceDefinition type) =>
@@ -58,8 +61,14 @@ internal sealed class LoweringContext(
             .OrderBy(Canonical.Relationship, StringComparer.Ordinal)
     ];
 
+    public ArtifactDefinition? Artifact(SubjectId subject, ArtifactKind kind, BackendScopeKey? scope = null) =>
+        _artifacts.FirstOrDefault(_ => _.Key.Subject == subject && _.Key.Kind == kind && _.Key.Scope == scope);
+
     public string? ArtifactName(SubjectId subject, ArtifactKind kind, BackendScopeKey? scope = null) =>
-        _artifacts.FirstOrDefault(_ => _.Key.Subject == subject && _.Key.Kind == kind && _.Key.Scope == scope)?.Name;
+        Artifact(subject, kind, scope)?.Name;
+
+    public ResolvedProductionMapping? ProductionMappingFor(RelationshipKey production) =>
+        _productionMappings.GetValueOrDefault(Structural.RelationshipKey(production));
 
     public string TypeName(TypeReferenceDefinition type) => ConceptTypeName(type) ?? CompositeTypeName(type) ?? type.Name;
 

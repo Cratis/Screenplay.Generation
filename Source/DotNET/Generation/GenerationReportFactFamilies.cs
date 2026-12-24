@@ -12,6 +12,7 @@ static class GenerationReportFactFamilies
         Business<ArtifactFact>("artifact"),
         Business<ArtifactPlacementFact>("artifactPlacement"),
         Business<RelationshipFact>("relationship"),
+        Business<ProductionMappingFact>("productionMapping"),
         Business<ConceptRepresentationFact>("conceptRepresentation"),
         Business<ConceptAttributeFact>("conceptAttribute"),
         Business<ConceptValidationRuleFact>("conceptValidationRule"),

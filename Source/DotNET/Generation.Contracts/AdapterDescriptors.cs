@@ -252,7 +252,10 @@ public enum GenerationFactCapability
     ValidatorApplicability = 36,
 
     /// <summary><see cref="ValidationActivationFact"/> facts.</summary>
-    ValidationActivation = 37
+    ValidationActivation = 37,
+
+    /// <summary><see cref="ProductionMappingFact"/> facts.</summary>
+    ProductionMapping = 38
 }
 
 /// <summary>

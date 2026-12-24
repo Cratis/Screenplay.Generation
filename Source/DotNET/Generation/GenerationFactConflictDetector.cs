@@ -29,6 +29,9 @@ internal static class GenerationFactConflictDetector
             TypeUseBindingFact or
             ArtifactMemberRoleFact => ArtifactFamilyConflicted(fact, graph),
             RelationshipFact relationship => RelationshipConflicted(relationship, graph),
+            ProductionMappingFact production => graph.ProductionMappings.Any(resolved =>
+                resolved.IsConflicted &&
+                Structural.RelationshipKey(resolved.Production) == Structural.RelationshipKey(production.Definition.Production)),
             ConceptRepresentationFact or
             ConceptAttributeFact or
             ConceptValidationRuleFact => ConceptFamilyConflicted(fact, graph),

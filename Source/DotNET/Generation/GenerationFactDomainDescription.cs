@@ -11,6 +11,7 @@ internal static class GenerationFactDomainDescription
     public static SubjectId DomainSubject(GenerationFact fact) => fact switch
     {
         RelationshipFact relationship => relationship.Definition.Key.Source,
+        ProductionMappingFact production => production.Definition.Production.Source,
         ArtifactMemberRoleSelectionFact selection => selection.Definition?.Artifact?.Subject ?? fact.Subject,
         _ => GenerationFactConceptDescription.ConceptSubject(fact)
     };
@@ -39,6 +40,7 @@ internal static class GenerationFactDomainDescription
         EntryPointInputTransferFact => "entry input transfer",
         EntryPointFact => "entry point",
         RelationshipFact => "relationship",
+        ProductionMappingFact => "production mapping",
         ValidatorDeclarationFact => "validator declaration",
         ValidatorApplicabilityFact => "validator applicability",
         ValidationActivationFact => "validation activation",

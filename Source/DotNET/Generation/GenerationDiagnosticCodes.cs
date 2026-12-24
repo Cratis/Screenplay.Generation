@@ -392,4 +392,13 @@ public static class GenerationDiagnosticCodes
 
     /// <summary>A generation report value cannot be classified or does not have the required shape.</summary>
     public const string UnclassifiedReportValue = "GEN0108";
+
+    /// <summary>A required property of a produced event has no proven mapping.</summary>
+    public const string MissingEventPropertyMapping = "GEN0109";
+
+    /// <summary>A contributed event property mapping cannot be written and was left out.</summary>
+    public const string UnusableEventPropertyMapping = "GEN0110";
+
+    /// <summary>Mapping facts for one production state different mappings.</summary>
+    public const string ConflictingProductionMapping = "GEN0111";
 }

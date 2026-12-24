@@ -9,7 +9,7 @@ public class when_admitting_a_valid_contribution : given.a_contribution
 
     void Because() => _result = Admit(Descriptor() with
     {
-        EmittedFactCapabilities = [.. AllCapabilities(), GenerationFactCapability.ValidatorDeclaration, GenerationFactCapability.ValidatorApplicability, GenerationFactCapability.ValidationActivation]
+        EmittedFactCapabilities = [.. AllCapabilities(), GenerationFactCapability.ValidatorDeclaration, GenerationFactCapability.ValidatorApplicability, GenerationFactCapability.ValidationActivation, GenerationFactCapability.ProductionMapping]
     });
 
     [Fact] void should_admit_the_complete_contribution() => _result.IsAdmitted.ShouldBeTrue();

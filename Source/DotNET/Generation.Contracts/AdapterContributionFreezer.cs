@@ -231,6 +231,13 @@ internal static partial class AdapterContributionFreezer
                 Evidence = evidence,
                 Definition = FreezeRelationship(relationship.Definition, $"{path}.Definition", context)
             },
+            ProductionMappingFact production => new ProductionMappingFact
+            {
+                Id = id,
+                Subject = subject,
+                Evidence = evidence,
+                Definition = FreezeProductionMapping(production.Definition, $"{path}.Definition", context)
+            },
             _ => FreezeConceptFact(fact, envelope, context)
         };
     }
@@ -532,10 +539,24 @@ internal static partial class AdapterContributionFreezer
             };
         }
 
-        var key = definition.Key;
+        return new RelationshipDefinition
+        {
+            Key = FreezeRelationshipKey(definition.Key, $"{path}.Key", context),
+            SourceMember = definition.SourceMember,
+            TargetMember = definition.TargetMember,
+            IsCollection = definition.IsCollection,
+            IsOptional = definition.IsOptional
+        };
+    }
+
+    static RelationshipKey FreezeRelationshipKey(
+        RelationshipKey? key,
+        string path,
+        AdapterContributionAdmissionContext context)
+    {
         if (key is null)
         {
-            context.Missing($"{path}.Key");
+            context.Missing(path);
             key = new RelationshipKey
             {
                 Kind = RelationshipKind.Unknown,
@@ -544,22 +565,69 @@ internal static partial class AdapterContributionFreezer
             };
         }
 
-        return new RelationshipDefinition
+        return new RelationshipKey
         {
-            Key = new RelationshipKey
-            {
-                Kind = key.Kind,
-                Source = FreezeSubject(key.Source, $"{path}.Key.Source", context),
-                Target = FreezeSubject(key.Target, $"{path}.Key.Target", context),
-                Discriminator = key.Discriminator,
-                SourceScope = BackendScopeFreezer.Key(key.SourceScope, $"{path}.Key.SourceScope", context),
-                TargetScope = BackendScopeFreezer.Key(key.TargetScope, $"{path}.Key.TargetScope", context)
-            },
-            SourceMember = definition.SourceMember,
-            TargetMember = definition.TargetMember,
-            IsCollection = definition.IsCollection,
-            IsOptional = definition.IsOptional
+            Kind = key.Kind,
+            Source = FreezeSubject(key.Source, $"{path}.Source", context),
+            Target = FreezeSubject(key.Target, $"{path}.Target", context),
+            Discriminator = key.Discriminator,
+            SourceScope = BackendScopeFreezer.Key(key.SourceScope, $"{path}.SourceScope", context),
+            TargetScope = BackendScopeFreezer.Key(key.TargetScope, $"{path}.TargetScope", context)
         };
+    }
+
+    static ProductionMappingDefinition FreezeProductionMapping(
+        ProductionMappingDefinition? definition,
+        string path,
+        AdapterContributionAdmissionContext context)
+    {
+        if (definition is null)
+        {
+            context.Missing(path);
+        }
+
+        return new ProductionMappingDefinition
+        {
+            Production = definition is null
+                ? new RelationshipKey { Kind = RelationshipKind.Unknown, Source = new() { Value = string.Empty }, Target = new() { Value = string.Empty } }
+                : FreezeRelationshipKey(definition.Production, $"{path}.Production", context),
+            Mappings = definition is null ? [] : FreezePropertyMappings(definition.Mappings, $"{path}.Mappings", context)
+        };
+    }
+
+    static ImmutableArray<EventPropertyMapping> FreezePropertyMappings(
+        IReadOnlyList<EventPropertyMapping>? mappings,
+        string path,
+        AdapterContributionAdmissionContext context)
+    {
+        if (mappings is null)
+        {
+            context.NullCollection(path);
+            return [];
+        }
+
+        var frozen = ImmutableArray.CreateBuilder<EventPropertyMapping>();
+        var index = 0;
+        foreach (var mapping in mappings)
+        {
+            if (mapping is null)
+            {
+                context.Missing($"{path}[{index}]");
+            }
+            else
+            {
+                frozen.Add(new()
+                {
+                    EventProperty = mapping.EventProperty,
+                    SourceKind = mapping.SourceKind,
+                    SourceProperty = mapping.SourceProperty
+                });
+            }
+
+            index++;
+        }
+
+        return frozen.ToImmutable();
     }
 
     static ConceptRepresentationDefinition FreezeConceptRepresentation(
@@ -1007,6 +1075,7 @@ internal static partial class AdapterContributionFreezer
         ArtifactPlacementFact => (int)GenerationFactCapability.ArtifactPlacement,
         ArtifactSourcePlacementCandidateFact => (int)GenerationFactCapability.ArtifactSourcePlacementCandidate,
         RelationshipFact => (int)GenerationFactCapability.Relationship,
+        ProductionMappingFact => (int)GenerationFactCapability.ProductionMapping,
         _ => ConceptFamily(fact)
     };
 
