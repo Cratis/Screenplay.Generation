@@ -16,7 +16,14 @@ public class when_validating_against_the_json_schema : conformance_vectors
         ["unknown-root-member"] = report => report["unexpected"] = true,
         ["unknown-fact-purpose"] = report => Entry(report, "facts", "origin", "direct")["purpose"] = "unknown",
         ["direct-fact-with-inputs"] = report => Entry(report, "facts", "origin", "direct")["inputs"] = new JsonArray(),
-        ["event-without-slice-kind"] = report => Entry(report, "meaning", "kind", "event").Remove("sliceKind")
+        ["event-without-slice-kind"] = report => Entry(report, "meaning", "kind", "event").Remove("sliceKind"),
+        ["omission-without-id"] = report => report["omissions"] = new JsonArray(new JsonObject { ["declaration"] = "policy:Managers", ["kind"] = "policy" }),
+        ["omission-without-declaration"] = report => report["omissions"] = new JsonArray(new JsonObject { ["id"] = "policy:Managers", ["kind"] = "policy" }),
+        ["omission-without-kind"] = report => report["omissions"] = new JsonArray(new JsonObject { ["id"] = "policy:Managers", ["declaration"] = "policy:Managers" }),
+        ["omission-with-unknown-member"] = report => report["omissions"] = new JsonArray(new JsonObject
+        {
+            ["id"] = "policy:Managers", ["declaration"] = "policy:Managers", ["kind"] = "policy", ["content"] = "role"
+        })
     };
 
     JsonElement _schema;

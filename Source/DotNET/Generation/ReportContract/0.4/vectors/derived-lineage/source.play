@@ -1,0 +1,14 @@
+domain Banking
+
+type Contact
+  email String
+
+module Accounts
+
+  feature Opening
+
+    slice StateChange Register
+
+      command Register
+        accountId Uuid identifier
+        contact Contact

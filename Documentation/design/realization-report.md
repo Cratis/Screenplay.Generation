@@ -96,10 +96,11 @@ Package versions are not in the document. The `generation` and `screenplay` pack
 | `fingerprints` | object | `generatedSource` and `realization`, each a fingerprint object, plus `semantic` when meaning is present |
 | `meaning` | optional array of meaning | Represented portable business semantics from verified syntax only |
 | `observations` | array of observation | Diagnostics projected without prose |
+| `omissions` | optional array of omission | Verified syntax that `meaning` does not carry; present exactly when `meaning` is |
 | `projects` | array of project | The distinct `SourceFileIdentity.Project` values that the report references |
 | `rules` | array of rule | Every `GenerationDerivationRuleRecord` |
 | `schema` | string | The constant `cratis.screenplay.generation.report` |
-| `schemaVersion` | string | `"0.3"`, in `major.minor` form |
+| `schemaVersion` | string | `"0.4"`, in `major.minor` form |
 
 ### Dimensions
 
@@ -139,7 +140,7 @@ An observation's category comes from a closed, versioned table that maps each di
 
 ### Entries
 
-Optional members are omitted when they are absent. Collections are always present, even when empty. Enum values are strings in `JsonNamingPolicy.CamelCase` form (`CSharp` becomes `cSharp`) and never integers.
+Optional members are omitted when they are absent. Collections are always present, even when empty, except `meaning` and `omissions`. Enum values are strings in `JsonNamingPolicy.CamelCase` form (`CSharp` becomes `cSharp`) and never integers.
 
 - **adapter** has these members:
   - `id` and `version` come from `AdapterDescriptor.Identity`.
@@ -210,7 +211,7 @@ Optional members are omitted when they are absent. Collections are always presen
 | `reducer` | `readModel`, `rules` (`{event}`) |
 | `specification` | `steps` |
 
-A type use has `type` and, when true, `collection` and `optional`. A property or parameter adds `name`; a property also includes `identifier` when true. The `0.3` report uses this same flag for each read-model property with an explicit Screenplay `key` modifier. It does not add a separate `key` member or mark keys inferred from queries. Validations are `{property, predicate, message?}`. Event and read model references retain their syntax names, not guessed ids.
+A type use has `type` and, when true, `collection` and `optional`. A property or parameter adds `name`; a property also includes `identifier` when true. The report uses this same flag for each read-model property with an explicit Screenplay `key` modifier. It does not add a separate `key` member or mark keys inferred from queries. Validations are `{property, predicate, message?}`. Event and read model references retain their syntax names, not guessed ids.
 
 Specification steps have `phase` and `kind` (`event`, `readModel`, `command`, `query` or `error`), with `artifact`, `eventSource`, `values`, `arguments`, `results` or `error` as applicable. `values` and `arguments` contain `{name, value}` mappings; each result is `{values}`. An event source or mapped value is a literal `{kind, value?}`. The literal kinds are `text`, `number`, `boolean` and `null`; `null` omits `value`. Number values are invariant-culture strings, so encoding the projected value does not introduce additional numeric rounding.
 
@@ -279,6 +280,31 @@ The example is a tiny model: one project, one adapter, one lowered event, one de
 
 To keep the example short, it omits the direct `artifactMemberTypeUse` input fact. A real report must contain that fact, because every `inputs` entry has to resolve to a fact in the roster.
 
+### Omissions
+
+Every member of the verified syntax is in one of three classes:
+
+- **Represented.** `meaning`, or a declaration's id, carries it.
+- **Omitted.** `meaning` does not carry it, so its presence adds an entry to `omissions`. A handler or performer with inline code is omitted. A validation rule or expression in a form that `meaning` cannot carry is omitted too.
+- **Excluded.** The contract deliberately leaves it out, and it never adds an entry. This list is closed:
+  - prose: `Description`, `Documentation`, `DescriptionLocation` and `DescriptionRawLength`;
+  - the domain: `Domain`;
+  - locations and formatting: `Location`, `SourceComments`, `DirectiveLocations`, `ParsedAutoMapMode`, `TargetLocation`, `SourceLocation`, `SourceLength`, `RawLocation`, `RawLength` and `NameWasEscaped`;
+  - source options and parser bookkeeping: `SourceOptions`, `RetiredForms`, `IsPlacement`, `InlineProperty` and `HasGenerationMarker`;
+  - file references: `File`;
+  - file-only wrappers: a `Handler` or `Performer` that states nothing but a file;
+  - members computed from other members: `IsEnum`, `AttributeNames` and `EffectiveDirection`.
+
+An omission entry is `{declaration, id, kind, part?}`:
+
+- `declaration` is the final meaning id, including any `~<digest>` suffix. A declaration without a meaning entry has `<kind>:<scope>.<Name>`, and application-level syntax uses `application`.
+- Names in the id of an omission without a meaning entry are written in NFC, and control characters, lone surrogates, U+FFFE and trailing whitespace are written as `\uXXXX`, so no name can refuse a report.
+- `kind` is the wire name of the declaration's kind.
+- `part` is a fixed member name from the coverage table, such as `authorize` or `produces.mappings`, without an index. It is absent when the whole declaration is omitted.
+- `id` is `declaration`, followed by `#<part>` when there is a part.
+
+Entries are unique by `id`. Declarations that share one meaning entry share the union of their omissions. Text that is present but empty counts as stated. An omission records presence, not content, and never has a disposition or a link to a fact.
+
 ## Canonical serialization
 
 The canonical encoding is the JSON Canonicalization Scheme (RFC 8785), restricted further by the following rules:
@@ -308,6 +334,7 @@ The writer refuses any array this table does not classify. Changing a classifica
 | `facts[].realizationFiles` | Set: path | Collapse |
 | `meaning` | Set: `id` | Refuse. Projection collapses or suffixes colliding declarations first (decision 12) |
 | `observations` | Set: `id` | Collapse (identical canonical content, including `producer`) |
+| `omissions` | Set: `id` | Refuse. Projection lists each id once |
 | `meaning[].definition.properties`, and query `parameters` | Ordered: authored member order. `Canonical.Artifact` keeps `ArtifactDefinition.Properties` in order. | Kept |
 | `meaning[].definition.produces` (command) | Set: event name (`ArtifactLowering.BuildCommand` sorts them) | Collapse |
 | `meaning[].definition.reads` (command) | Set: `readModel` name, then `sourceMember` (absent sorts first). `LoweringContext.RelationshipsFrom` orders them by relationship key, not by authored order. | Collapse |
@@ -330,6 +357,7 @@ The writer refuses to emit a report when it finds any of the following:
 - A fact that would appear twice in the roster.
 - A `GenerationFactDisposition.Unknown` value.
 - A fact type that has no family or purpose mapping.
+- Omissions without a semantic fingerprint, two omissions with the same `id`, or an omission with an unsafe `declaration`, `kind` or `part`.
 
 ## Fingerprints
 
@@ -341,6 +369,8 @@ The fingerprints are versioned independently. Each one is `{algorithm, version, 
 | `realization` (`realization-jcs-sha256`, v2) | SHA-256 of `cratis.screenplay.generation.realization/2` + LF + canonical bytes of the object `{adapters, facts, observations, projects, rules}` | In the report |
 | `generatedSource` (`play-utf8-sha256`, v1) | SHA-256 of the exact UTF-8 bytes of `GeneratedScreenplayDefinition.Source`, without normalization | In the report |
 | `reportBytes` (`report-sha256`, v1) | SHA-256 of `CanonicalBytes` | Detached, in `GenerationReportResult.ReportBytes` |
+
+No fingerprint inside the report covers `omissions`; only `reportBytes` does. Equal `semantic` values therefore cover `meaning` only. A reader compares `omissions` too, and if either list is non-empty, only an equal `generatedSource` shows that the omitted parts are the same.
 
 The semantic and realization fingerprints exclude `schema` and `schemaVersion`, and package versions are not in the document at all. Fact and observation `producer` members are part of the realization fingerprint. A Generation release or an additive schema change therefore moves neither fingerprint, unless the projected content changes. A minor schema version bump can move the report-byte fingerprint.
 
@@ -377,13 +407,13 @@ The recommended policy has these parts:
 - **Schema identity.** Readers check `schema` first. `schemaVersion` has the form `"<major>.<minor>"`. `Presentation` is outside the canonical bytes and does not affect `schemaVersion`.
 - **Minor (additive) changes.** These include a new optional member, a new collection, a new enum value, a new fingerprint kind, or a new entry in the classification table for a code that was not classified before. Any change that alters canonical bytes for the same input needs at least a minor bump, except for the Screenplay package update described under Published contract.
 - **Major (breaking) changes.** These include removing or renaming a member, changing a member's type or meaning, making an optional member required, removing an enum value, reclassifying an existing value, changing a sort key, the encoding, or how an identity or `id` is derived, and changing which entries a section contains. Wire enum values are camel-cased C# enum member names, so renaming an enum member is a breaking wire change.
-- **Preview changes.** While the major version is 0, a minor version may break the shape. A reader of `0.x` accepts only the exact versions it knows. `0.3` adds the optional fact member `meaning`, which is an input to the realization fingerprint, so that fingerprint is `version` 2 (prefix `cratis.screenplay.generation.realization/2`). The semantic and generated-source fingerprints stay at `version` 1 with unchanged values. The content suffix on colliding meaning ids is additive, because every id that `0.2` could emit is unchanged.
+- **Preview changes.** While the major version is 0, a minor version may break the shape. A reader of `0.x` accepts only the exact versions it knows. `0.3` adds the optional fact member `meaning`, which is an input to the realization fingerprint, so that fingerprint is `version` 2 (prefix `cratis.screenplay.generation.realization/2`). The semantic and generated-source fingerprints stay at `version` 1 with unchanged values. The content suffix on colliding meaning ids is additive, because every id that `0.2` could emit is unchanged. `0.4` adds the `omissions` collection. No fingerprint input, algorithm or version changes, but report bytes and their digests differ from `0.3` for the same input, and the `0.3` JSON Schema rejects a `0.4` report. A stored `0.3` report digest cannot be compared with a `0.4` one.
 - **Readers.** A reader rejects an unknown `schema` or an unknown major version. For `1.x` and later it accepts a higher minor version of a known major, ignores unknown members, and keeps unknown members when it re-emits an envelope (the CLI keeps unknown fragments). Every enum is open on read: an unknown value is kept as an opaque string and treated as `uncertain` or `unresolved` for decisions, never as `represented` or as a confirmed `eventModelGap`.
 - **Writers.** A Generation release writes exactly one schema version. It never emits `unknown` for a dimension. It refuses instead.
 - **Deprecation.** A deprecated member is still written, and documented as deprecated, until the next major version. Removing it is a major change.
 - **Fingerprints.** Changing the input or algorithm of one fingerprint bumps that fingerprint's `version` and no other fingerprint's. Fingerprint values are part of the canonical bytes, so the change also needs a schema minor bump. That follows from the byte rule above, and the fingerprint object keeps its shape. It is never a major bump. A reader comparing across the change sees different versions and treats the values as incomparable.
 - **Package SemVer.** A schema major version ships only in a breaking package release, labelled `breaking-change` while the package is at 0.x. A schema minor version ships in a package minor release. A patch release must not change canonical bytes for the same input, except to fix a documented defect that the release notes call out or to follow the Screenplay package update rule under Published contract. This guarantee has no exemption for producer metadata, because package versions are not in the canonical bytes.
-- **Published contract.** This page, the [JSON Schema](../../Source/DotNET/Generation/ReportContract/0.3/generation-report.schema.json) and the [pinned conformance vectors](../../Source/DotNET/Generation/ReportContract/0.3/vectors) together form the `0.3` contract. CI runs the vectors and fails when none load. A pinned vector may be regenerated in place without a new schema version only when a Screenplay package update changes the `.play` text and nothing else. Only `source.play`, the `generatedSource` fingerprint, the report digest and the producer-independent bytes containing those values may change, and the commit must say why. Any other byte change to a released directory requires a new schema version and a new directory in its own commit.
+- **Published contract.** This page, the [JSON Schema](../../Source/DotNET/Generation/ReportContract/0.4/generation-report.schema.json) and the [pinned conformance vectors](../../Source/DotNET/Generation/ReportContract/0.4/vectors) together form the `0.4` contract. The `0.3` directory stays unchanged for `0.3` reports. CI runs the vectors and fails when none load. A pinned vector may be regenerated in place without a new schema version only when a Screenplay package update changes the `.play` text and nothing else. Only `source.play`, the `generatedSource` fingerprint, the report digest and the producer-independent bytes containing those values may change, and the commit must say why. Any other byte change to a released directory requires a new schema version and a new directory in its own commit.
 
 Rejected alternatives:
 
@@ -432,7 +462,7 @@ Specs go under `Source/DotNET/Generation.Specs/for_GenerationReport/` (**propose
 | `when_generating_a_report` | `should_return_the_same_definition_as_generate` |
 | `when_classifying_facts` | `should_classify_every_fact_family` and `should_map_every_known_disposition` (reflection over `GenerationFact` subtypes) |
 | `when_reading_conformance_vectors` | Reproduce the three pinned files and recompute the fingerprints from them. Fail when no vectors load. |
-| `when_validating_against_the_json_schema` | Accept the vectors, reject mutations of the `0.3` shape, and keep the defined wire enum values aligned with C#. |
+| `when_validating_against_the_json_schema` | Accept the vectors, reject mutations of the current shape, and keep the defined wire enum values aligned with C#. |
 | `when_writing_canonical_json` | `should_round_trip_through_an_rfc8785_canonicalizer` |
 
 The vectors also check that changing the Generation package version does not change the canonical bytes or fingerprints: local runs and CI’s `9999.0.0` build compare against the same files. `when_generating_a_report` covers the separate `Producer` metadata.
@@ -463,6 +493,29 @@ Decisions 1 to 11 were decided 2026-12-20 by the owner's delegate, L0.
 10. **Contract location.** The JSON Schema and vectors live in this repository. The CLI envelope fragment is registered under the schema constant `cratis.screenplay.generation.report`. (doc recommendation; fragment name is a conservative default)
 11. **Imperative production.** A command lowered only through its file-backed handler stays out of meaning, as in the current design. (doc recommendation)
 12. **Name collisions.** Declarations of one kind with the same name in a slice do not refuse the report. Identical entries collapse to the plain id, and distinct entries get a content-digest suffix. Ordinal and subject-based suffixes were rejected, because the first can move an id to another declaration and the second would let a namespace rename move `semantic`.
+
+### Omissions (issue #200)
+
+13. **Schema version.** Omissions are published as `0.4` rather than only on the .NET result, so a saved report shows what `meaning` lacks. A report for a document printed elsewhere gets its own minor version when it is implemented.
+14. **A report without `generatedSource`.** Such a report, which is not implemented, gets a separate public type, so `GeneratedSource` on the current types stays non-nullable.
+15. **Omissions and fingerprints.** `omissions` is covered only by `reportBytes`, so `semantic`, `realization` and `generatedSource` stay equal to their `0.3` values. A content digest per omission was rejected because it would tie the contract to the compiler's syntax serialization.
+16. **Validation rules.** `meaning` keeps `{property, predicate, message?}` for a named rule with a path operand and default severity. Every other form is listed as omitted.
+17. **What counts as an omission.** Syntax is represented, omitted or excluded, as described under [Omissions](#omissions). Listing excluded syntax would put an entry on nearly every report and hide the real ones.
+
+#### Reader check
+
+Before `0.4`, the default branches of these repositories were searched for readers of the report JSON:
+
+| Repository | Commit | Use |
+| --- | --- | --- |
+| `Cratis/cli` | `152ff3d9` | Writes `CanonicalBytes` unchanged and prints `SchemaVersion` from the .NET object |
+| `Cratis/Screenplay.CritterStack` | `08b6b65` | Returns the .NET result; its sample writes the bytes |
+| `Cratis/Stage` | `29a97b403` | None found |
+| `Cratis/Screenplay` | `586ab2a40` | None found |
+| `Cratis/Prologue` | `c5fbdb3` | None found |
+| `Cratis/Arc` | `b12506767` | Uses the package; no report call found |
+
+Two internal repositories of the organization showed no use either. None of the searched code parses the report JSON or validates it with a JSON Schema. The check has limits: two code searches were rate limited, the local search covered only the repositories above at those commits, and readers outside the organization are unknown.
 
 ## Review record
 

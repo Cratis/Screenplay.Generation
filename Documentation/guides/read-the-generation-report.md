@@ -57,6 +57,25 @@ also carry `lineage.inputs` in addition to its direct `facts` references.
 | `notRepresented` | Generation omitted the fact and produced a diagnostic. |
 | `unresolved` | A conflict prevented Generation from resolving the fact. |
 
+## Find what the meaning leaves out
+
+`meaning` does not carry every part of the verified document. The `omissions`
+array lists what it leaves out, such as a policy, a projection or a command's
+authorization. It is present, and possibly empty, exactly when `meaning` is.
+
+Each entry has an `id`, the owning `declaration`, its `kind` and, when only a
+part of the declaration is left out, a `part`. A command that states
+authorization is listed as
+`command:Sales.Orders.Place.PlaceOrder#authorize`.
+
+An entry without `part` means the whole declaration is missing from `meaning`.
+`declaration` is the meaning ID when the declaration has a meaning entry.
+
+An omission is not the same as `notRepresented`. A disposition says whether a
+source fact reached the `.play` file. An omission says that something in the
+`.play` file is not described by `meaning`, and it links to no fact. It records
+presence, not content: changing one policy into another does not change the list.
+
 ## Compare two runs
 
 Compare a fingerprint's `value` only with the same fingerprint from another
@@ -65,10 +84,15 @@ values are not comparable. An absent semantic fingerprint is not a match.
 
 | Fingerprint | What a match tells you |
 | --- | --- |
-| `fingerprints.semantic` | The verified declarations in `meaning` are the same. The runs can still have different losses or provenance. |
+| `fingerprints.semantic` | The verified declarations in `meaning` are the same. The runs can still differ in omitted parts, losses or provenance. |
 | `fingerprints.realization` | The adapter records, facts, observations, projects, and derivation rules are the same. |
 | `fingerprints.generatedSource` | The generated `.play` text has the same UTF-8 bytes. |
 | `ReportBytes` on the result | The entire canonical JSON has the same bytes. This digest is not a field in that JSON. |
+
+A matching semantic fingerprint covers `meaning` only, so compare `omissions`
+too. If either report has a non-empty list, only a matching
+`fingerprints.generatedSource` shows that the omitted parts are the same.
+No fingerprint inside the report covers `omissions`; `ReportBytes` does.
 
 ## Display diagnostic messages
 
@@ -89,12 +113,12 @@ from `result.Producer` separately if you need them.
 ## Check the preview contract
 
 Schema `0.x` is a preview. A minor version may change the shape, so a reader
-should accept only exact `0.x` versions it knows. This guide covers `0.3`; the
-`v0.44.0` release emits `0.2`.
+should accept only exact `0.x` versions it knows. This guide covers `0.4`; the
+`v0.46.1` release emits `0.3`. The `0.3` JSON Schema rejects a `0.4` report.
 
-Use the [0.3 JSON Schema](https://github.com/Cratis/Screenplay.Generation/blob/main/Source/DotNET/Generation/ReportContract/0.3/generation-report.schema.json)
-to check the shape of `0.3` reports and the
-[pinned vectors](https://github.com/Cratis/Screenplay.Generation/tree/main/Source/DotNET/Generation/ReportContract/0.3/vectors)
+Use the [0.4 JSON Schema](https://github.com/Cratis/Screenplay.Generation/blob/main/Source/DotNET/Generation/ReportContract/0.4/generation-report.schema.json)
+to check the shape of `0.4` reports and the
+[pinned vectors](https://github.com/Cratis/Screenplay.Generation/tree/main/Source/DotNET/Generation/ReportContract/0.4/vectors)
 to test a reader. See the [report contract](../design/realization-report.md)
 for fingerprint inputs and rules beyond shape validation.
 
@@ -265,6 +289,7 @@ This report is formatted for reading. Save the original bytes when storing a rep
       "severity": "warning"
     }
   ],
+  "omissions": [],
   "projects": [{"id": "Students/Students"}],
   "rules": [
     {
@@ -275,6 +300,6 @@ This report is formatted for reading. Save the original bytes when storing a rep
     }
   ],
   "schema": "cratis.screenplay.generation.report",
-  "schemaVersion": "0.3"
+  "schemaVersion": "0.4"
 }
 ```
