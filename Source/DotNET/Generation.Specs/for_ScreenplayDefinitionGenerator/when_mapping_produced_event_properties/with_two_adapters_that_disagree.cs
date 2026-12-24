@@ -12,8 +12,8 @@ public class with_two_adapters_that_disagree : given.a_production_to_map
     {
         var first = MappingsFrom("first", null, Map("name", "name"), Map("owner", "owner"));
         var second = MappingsFrom("second", null, Map("name", "owner"), Map("owner", "owner"));
-        _result = Generate([.. Registration(), first, second]);
-        _reversed = Generate([.. Registration(), second, first]);
+        _result = GenerateFromTwoAdapters(Registration(), first, second);
+        _reversed = GenerateFromTwoAdapters(Registration(), first, second, reversed: true);
     }
 
     [Fact] void should_keep_the_production_without_mappings() => _result.Source.ShouldNotContain(" = ");

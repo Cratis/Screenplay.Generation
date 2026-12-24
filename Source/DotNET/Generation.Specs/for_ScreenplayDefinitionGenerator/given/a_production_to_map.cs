@@ -57,6 +57,20 @@ public class a_production_to_map : a_lowering_fixture
         Snapshot(Completed(Adapter, [.. facts])),
         new ScreenplayGenerationOptions { Domain = "Banking" });
 
+    protected GeneratedScreenplayDefinition GenerateFromTwoAdapters(GenerationFact[] shared, ProductionMappingFact first, ProductionMappingFact second, bool reversed = false)
+    {
+        var other = new AdapterIdentity { Id = "second-adapter", Version = "1.0.0" };
+        AdapterRunRecord[] contributions =
+        [
+            Completed(Adapter, [.. shared, first]),
+            Completed(other, [second with { Evidence = second.Evidence with { Adapter = other } }])
+        ];
+
+        return Generator.Generate(
+            Snapshot(reversed ? [.. contributions.Reverse()] : contributions),
+            new ScreenplayGenerationOptions { Domain = "Banking" });
+    }
+
     protected static CompilationResult<SemanticCompilation> Bind(string source)
     {
         var catalog = SemanticIdentityCatalog.Empty(ApplicationIdentity.Create("Banking"));
