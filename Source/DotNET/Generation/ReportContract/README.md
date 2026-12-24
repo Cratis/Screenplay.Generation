@@ -1,14 +1,17 @@
 # Generation report contract
 
-The Cratis Screenplay generation report schema `0.3` is a preview. Use the
-[JSON Schema](0.3/generation-report.schema.json) to check producer output or a
+The Cratis Screenplay generation report schema `0.4` is a preview. Use the
+[JSON Schema](0.4/generation-report.schema.json) to check producer output or a
 report whose version you already know. Preview readers accept only exact `0.x`
 versions they know. A tolerant reader that accepts a later minor version must
 not use an older exact-version schema to reject that version.
 
+The [`0.3` schema](0.3/generation-report.schema.json) and
+[vectors](0.3/vectors) remain for `0.3` reports. `0.4` adds `omissions`.
+
 ## Read the vectors
 
-Each [case](0.3/vectors) includes three files:
+Each [case](0.4/vectors) includes three files:
 
 | File | Contents |
 | --- | --- |
@@ -29,7 +32,9 @@ Recompute the fingerprints using the algorithms, versions and prefixes in the
 The schema checks document shape, not array order, link resolution, content
 digests or NFC normalization. It also does not enforce that concept `values`
 appears exactly for `Enum` concepts or that `meaning` appears exactly when
-`fingerprints.semantic` does. See the [report design](../../../../Documentation/design/realization-report.md)
+`fingerprints.semantic` does, or the same for `omissions`. The vectors come from
+input that has no omissions; the specs check a written report with omissions
+against the `0.4` schema. See the [report design](../../../../Documentation/design/realization-report.md)
 for those rules. The vector inputs are this repository's C# fixtures. Other
 implementations can use the vectors to test reading and fingerprinting, not projection.
 
