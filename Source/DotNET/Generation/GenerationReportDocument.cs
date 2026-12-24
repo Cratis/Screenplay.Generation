@@ -23,6 +23,7 @@ static class GenerationReportDocumentMapping
         Facts = [.. report.Facts.Select(Canonicalize).OrderBy(fact => fact.Id, StringComparer.Ordinal)],
         Meaning = GenerationReportMeaningSchema.Canonicalize(report.Meaning),
         Observations = Entries(report.Observations.Select(Canonicalize), observation => Observation(observation, true), observation => observation.Id),
+        Omissions = [.. report.Omissions.OrderBy(omission => omission.Id, StringComparer.Ordinal)],
         Projects = [.. report.Projects.DistinctBy(project => project.Id, StringComparer.Ordinal).OrderBy(project => project.Id, StringComparer.Ordinal)],
         Rules =
         [
@@ -56,6 +57,7 @@ static class GenerationReportDocumentMapping
             ("semantic", report.Fingerprints.Semantic is { } semantic ? Fingerprint(semantic) : null))),
         ("meaning", report.Fingerprints.Semantic is null ? null : Meaning(report)),
         ("observations", Array(report.Observations, observation => Observation(observation, true))),
+        ("omissions", report.Fingerprints.Semantic is null ? null : Array(report.Omissions, Omission)),
         ("projects", Array(report.Projects, Project)),
         ("rules", Array(report.Rules, Rule)),
         ("schema", StringLiteral(report.Schema)),
@@ -113,6 +115,12 @@ static class GenerationReportDocumentMapping
 
         return distinct.ToImmutable();
     }
+
+    static Value Omission(GenerationReportOmission omission) => Object(
+        ("declaration", StringLiteral(omission.Declaration)),
+        ("id", StringLiteral(omission.Id)),
+        ("kind", StringLiteral(omission.Kind)),
+        ("part", omission.Part is { } part ? StringLiteral(part) : null));
 
     static Value Adapter(GenerationReportAdapter adapter) => Object(
         ("id", StringLiteral(adapter.Id)),

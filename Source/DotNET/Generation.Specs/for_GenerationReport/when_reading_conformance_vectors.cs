@@ -78,6 +78,17 @@ public class when_reading_conformance_vectors : conformance_vectors
     void should_recompute_the_generated_source_fingerprint(string name) =>
         Fingerprint(_pinned[name].Document(), "generatedSource").ShouldEqual(("play-utf8-sha256", 1, Digest(_pinned[name].Source)));
 
+    [Theory]
+    [MemberData(nameof(Cases))]
+    void should_keep_the_embedded_fingerprints_of_the_previous_schema(string name)
+    {
+        var previous = ReadVector(Path.Combine(AppContext.BaseDirectory, "ReportContract", "0.3", "vectors", name)).Document();
+        var current = _actual[name].Document();
+        string[] fingerprints = ["semantic", "realization", "generatedSource"];
+        fingerprints.Select(fingerprint => Fingerprint(current, fingerprint))
+            .ShouldEqual(fingerprints.Select(fingerprint => Fingerprint(previous, fingerprint)));
+    }
+
     [Fact]
     void should_cover_every_meaning_kind() => Sections("meaning").Select(entry => entry.GetProperty("kind").GetString())
         .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)

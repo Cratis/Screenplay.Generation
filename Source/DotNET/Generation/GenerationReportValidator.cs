@@ -85,6 +85,7 @@ sealed class GenerationReportValidator(GenerationReport report)
         }
 
         GenerationReportMeaningSchema.Validate(report, (code, path) => Refuse(code, path));
+        Omissions();
         return AdapterRunCanonicalizer.Diagnostics(_refusals);
     }
 
@@ -98,6 +99,25 @@ sealed class GenerationReportValidator(GenerationReport report)
         if (report.Rules.GroupBy(rule => (rule.Id, rule.Version)).Any(group => group.Skip(1).Any() && ConflictingRules(group)))
         {
             Refuse(GenerationDiagnosticCodes.DuplicateReportIdentity, "rules");
+        }
+    }
+
+    void Omissions()
+    {
+        Classified(report.Fingerprints.Semantic is not null || report.Omissions.IsEmpty, "fingerprints.semantic");
+        if (report.Omissions.GroupBy(omission => omission.Id, StringComparer.Ordinal).Any(group => group.Skip(1).Any()))
+        {
+            Refuse(GenerationDiagnosticCodes.DuplicateReportIdentity, "omissions.id");
+        }
+
+        foreach (var omission in report.Omissions)
+        {
+            Identity(omission.Declaration, "omissions.declaration");
+            Text(omission.Kind, "omissions.kind");
+            if (omission.Part is not null)
+            {
+                Text(omission.Part, "omissions.part");
+            }
         }
     }
 

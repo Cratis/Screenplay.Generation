@@ -22,6 +22,9 @@ internal sealed class GenerationReportOmissionProjector(IReadOnlyDictionary<obje
             .OrderBy(omission => omission.Id, StringComparer.Ordinal)
     ];
 
+    static GenerationReportOmission Omission(string declaration, string kind, string? part = null) =>
+        new() { Declaration = declaration, Kind = kind, Part = part };
+
     static bool HasMeaning(FeatureSyntax feature) => feature.Features.Any(HasMeaning) || feature.Slices.Any(slice => Declarations(slice).Any());
 
     static IEnumerable<(SyntaxNode Node, string Kind)> Declarations(SliceSyntax slice) =>
@@ -36,12 +39,12 @@ internal sealed class GenerationReportOmissionProjector(IReadOnlyDictionary<obje
     static IEnumerable<GenerationReportOmission> Container(SyntaxNode node, string kind, string[] scope, bool hasMeaning)
     {
         var id = scope.Length == 0 ? kind : $"{kind}:{string.Join('.', scope)}";
-        return (hasMeaning ? [] : new[] { new GenerationReportOmission(id, kind) })
-            .Concat(Parts(node, []).Select(part => new GenerationReportOmission(id, kind, part)))
+        return (hasMeaning ? [] : new[] { Omission(id, kind) })
+            .Concat(Parts(node, []).Select(part => Omission(id, kind, part)))
             .Concat(Members(node)
                 .Where(member => member.DeclarationKind is not null)
                 .SelectMany(member => member.DeclarationNames(node)
-                    .Select(name => new GenerationReportOmission($"{member.DeclarationKind}:{string.Join('.', scope.Append(name))}", member.DeclarationKind!))));
+                    .Select(name => Omission($"{member.DeclarationKind}:{string.Join('.', scope.Append(name))}", member.DeclarationKind!))));
     }
 
     static IEnumerable<string> Parts(SyntaxNode node, string[] path) => Members(node).SelectMany(member =>
@@ -56,7 +59,7 @@ internal sealed class GenerationReportOmissionProjector(IReadOnlyDictionary<obje
         GenerationReportSyntaxCoverage.Types.TryGetValue(node.GetType(), out var members) ? members : [];
 
     IEnumerable<GenerationReportOmission> Declaration(SyntaxNode node, string kind) =>
-        Parts(node, []).Select(part => new GenerationReportOmission(ids[node], kind, part));
+        Parts(node, []).Select(part => Omission(ids[node], kind, part));
 
     IEnumerable<GenerationReportOmission> Module(ModuleSyntax module) =>
         Container(module, "module", [module.Name], module.Features.Any(HasMeaning))
