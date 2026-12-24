@@ -1,0 +1,484 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/Cratis/Screenplay.Generation/main/Source/DotNET/Generation/ReportContract/0.4/generation-report.schema.json",
+  "title": "Cratis Screenplay generation report (preview 0.4)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["adapters", "facts", "fingerprints", "observations", "projects", "rules", "schema", "schemaVersion"],
+  "properties": {
+    "adapters": { "type": "array", "items": { "$ref": "#/$defs/adapter" } },
+    "facts": { "type": "array", "items": { "$ref": "#/$defs/fact" } },
+    "fingerprints": { "$ref": "#/$defs/fingerprints" },
+    "meaning": { "type": "array", "items": { "$ref": "#/$defs/meaning" } },
+    "observations": { "type": "array", "items": { "$ref": "#/$defs/observation" } },
+    "omissions": { "type": "array", "items": { "$ref": "#/$defs/omission" } },
+    "projects": { "type": "array", "items": { "$ref": "#/$defs/project" } },
+    "rules": { "type": "array", "items": { "$ref": "#/$defs/rule" } },
+    "schema": { "const": "cratis.screenplay.generation.report" },
+    "schemaVersion": { "const": "0.4" }
+  },
+  "$defs": {
+    "adapterSourceLanguage": { "enum": ["unknown", "sourceIndependent", "cSharp"] },
+    "adapterCategory": { "enum": ["unknown", "applicationFramework", "eventSourcing", "eventStore", "messaging", "concepts", "validation", "integration", "legacy"] },
+    "adapterOutcome": { "enum": ["notApplicable", "blocked", "notExecuted", "executionFailed", "contributionRejected", "admitted", "rosterRejected"] },
+    "disposition": { "enum": ["represented", "reportOnly", "notRepresented", "unresolved", "rejected"] },
+    "purpose": { "enum": ["businessMeaning", "realization", "operations", "uncertain"] },
+    "evidenceStrength": { "enum": ["unknown", "exact", "configured", "conventional", "heuristic"] },
+    "observationSeverity": { "enum": ["unknown", "information", "warning", "error"] },
+    "observationOutcome": { "enum": ["unknown", "conflict", "unsupported"] },
+    "observationCategory": { "enum": ["eventModelGap", "realization", "operations", "uncertainty"] },
+    "adapterStage": { "enum": ["probe", "execution", "contribution", "admission"] },
+    "pipelineStage": { "enum": ["host", "resolution", "lowering", "verification", "disposition"] },
+    "strings": { "type": "array", "items": { "type": "string" } },
+    "digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "coordinate": { "type": "integer", "minimum": 1 },
+    "family": {
+      "type": "string",
+      "description": "Fact family; see the table at https://github.com/Cratis/Screenplay.Generation/blob/main/Documentation/design/realization-report.md#dimensions."
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version"],
+      "properties": { "id": { "type": "string" }, "version": { "type": "string" } }
+    },
+    "adapter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version", "sourceLanguage", "category", "considered", "probed", "executed", "outcome", "disposition", "probeEvidence"],
+      "properties": {
+        "id": { "type": "string" },
+        "version": { "type": "string" },
+        "sourceLanguage": { "$ref": "#/$defs/adapterSourceLanguage" },
+        "category": { "$ref": "#/$defs/adapterCategory" },
+        "considered": { "type": "boolean" },
+        "probed": { "type": "boolean" },
+        "executed": { "type": "boolean" },
+        "outcome": { "$ref": "#/$defs/adapterOutcome" },
+        "disposition": { "$ref": "#/$defs/disposition" },
+        "probeEvidence": { "type": "array", "items": { "$ref": "#/$defs/probeEvidence" } }
+      }
+    },
+    "probeEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "apiCapability": { "type": "string" },
+        "subject": { "type": "string" },
+        "source": { "$ref": "#/$defs/source" }
+      }
+    },
+    "source": { "anyOf": [{ "$ref": "#/$defs/authoredSource" }, { "$ref": "#/$defs/generatedSource" }] },
+    "authoredSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["document", "startLine", "startColumn", "endLine", "endColumn"],
+      "properties": {
+        "document": { "const": "authored" },
+        "file": { "$ref": "#/$defs/file" },
+        "startLine": { "$ref": "#/$defs/coordinate" },
+        "startColumn": { "$ref": "#/$defs/coordinate" },
+        "endLine": { "$ref": "#/$defs/coordinate" },
+        "endColumn": { "$ref": "#/$defs/coordinate" }
+      }
+    },
+    "generatedSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["document", "startLine", "startColumn", "endLine", "endColumn"],
+      "properties": {
+        "document": { "const": "generated" },
+        "startLine": { "$ref": "#/$defs/coordinate" },
+        "startColumn": { "$ref": "#/$defs/coordinate" },
+        "endLine": { "$ref": "#/$defs/coordinate" },
+        "endColumn": { "$ref": "#/$defs/coordinate" }
+      }
+    },
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["project", "path"],
+      "properties": { "project": { "type": "string" }, "path": { "type": "string" } }
+    },
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": { "id": { "type": "string" } }
+    },
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version", "inputs", "outputs"],
+      "properties": {
+        "id": { "type": "string" },
+        "version": { "type": "string" },
+        "inputs": { "$ref": "#/$defs/strings" },
+        "outputs": { "$ref": "#/$defs/strings" }
+      }
+    },
+    "fact": { "anyOf": [{ "$ref": "#/$defs/directFact" }, { "$ref": "#/$defs/derivedFact" }] },
+    "directFact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "subject", "family", "origin", "purpose", "disposition", "producer", "evidence", "realizationFiles"],
+      "properties": {
+        "id": { "type": "string" },
+        "subject": { "type": "string" },
+        "family": { "$ref": "#/$defs/family" },
+        "origin": { "const": "direct" },
+        "purpose": { "$ref": "#/$defs/purpose" },
+        "disposition": { "$ref": "#/$defs/disposition" },
+        "producer": { "$ref": "#/$defs/directProducer" },
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "realizationFiles": { "$ref": "#/$defs/strings" },
+        "meaning": { "type": "string" }
+      }
+    },
+    "derivedFact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "subject", "family", "origin", "purpose", "disposition", "producer", "evidence", "inputs", "lineageEvidence", "realizationFiles"],
+      "properties": {
+        "id": { "type": "string" },
+        "subject": { "type": "string" },
+        "family": { "$ref": "#/$defs/family" },
+        "origin": { "const": "derived" },
+        "purpose": { "$ref": "#/$defs/purpose" },
+        "disposition": { "$ref": "#/$defs/disposition" },
+        "producer": { "$ref": "#/$defs/ruleProducer" },
+        "evidence": { "$ref": "#/$defs/evidence" },
+        "inputs": { "$ref": "#/$defs/strings" },
+        "lineageEvidence": { "type": "array", "items": { "$ref": "#/$defs/evidence" } },
+        "realizationFiles": { "$ref": "#/$defs/strings" },
+        "meaning": { "type": "string" }
+      }
+    },
+    "directProducer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["adapter"],
+      "properties": { "adapter": { "$ref": "#/$defs/identity" } }
+    },
+    "ruleProducer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule"],
+      "properties": { "rule": { "$ref": "#/$defs/identity" } }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["adapter", "strength"],
+      "properties": {
+        "adapter": { "$ref": "#/$defs/identity" },
+        "strength": { "$ref": "#/$defs/evidenceStrength" },
+        "source": { "$ref": "#/$defs/source" }
+      }
+    },
+    "observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "code", "severity", "purpose", "category", "disposition", "producer", "facts"],
+      "properties": {
+        "id": { "$ref": "#/$defs/digest" },
+        "code": { "type": "string" },
+        "severity": { "$ref": "#/$defs/observationSeverity" },
+        "outcome": { "$ref": "#/$defs/observationOutcome" },
+        "purpose": { "$ref": "#/$defs/purpose" },
+        "category": { "$ref": "#/$defs/observationCategory" },
+        "disposition": { "$ref": "#/$defs/disposition" },
+        "producer": { "$ref": "#/$defs/observationProducer" },
+        "facts": { "$ref": "#/$defs/strings" },
+        "lineage": { "$ref": "#/$defs/lineage" },
+        "subject": { "type": "string" },
+        "source": { "$ref": "#/$defs/source" }
+      }
+    },
+    "observationProducer": {
+      "anyOf": [{ "$ref": "#/$defs/adapterObservationProducer" }, { "$ref": "#/$defs/ruleProducer" }, { "$ref": "#/$defs/pipelineObservationProducer" }]
+    },
+    "adapterObservationProducer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["adapter", "stage"],
+      "properties": { "adapter": { "$ref": "#/$defs/identity" }, "stage": { "$ref": "#/$defs/adapterStage" } }
+    },
+    "pipelineObservationProducer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stage"],
+      "properties": { "stage": { "$ref": "#/$defs/pipelineStage" } }
+    },
+    "lineage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule", "inputs", "evidence"],
+      "properties": {
+        "rule": { "$ref": "#/$defs/identity" },
+        "inputs": { "$ref": "#/$defs/strings" },
+        "evidence": { "type": "array", "items": { "$ref": "#/$defs/evidence" } }
+      }
+    },
+    "fingerprints": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["generatedSource", "realization"],
+      "properties": {
+        "generatedSource": { "$ref": "#/$defs/generatedSourceFingerprint" },
+        "realization": { "$ref": "#/$defs/realizationFingerprint" },
+        "semantic": { "$ref": "#/$defs/semanticFingerprint" }
+      }
+    },
+    "generatedSourceFingerprint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["algorithm", "version", "value"],
+      "properties": { "algorithm": { "type": "string" }, "version": { "type": "integer" }, "value": { "$ref": "#/$defs/digest" } }
+    },
+    "realizationFingerprint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["algorithm", "version", "value"],
+      "properties": { "algorithm": { "type": "string" }, "version": { "const": 2 }, "value": { "$ref": "#/$defs/digest" } }
+    },
+    "semanticFingerprint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["algorithm", "version", "value"],
+      "properties": { "algorithm": { "const": "meaning-jcs-sha256" }, "version": { "const": 1 }, "value": { "$ref": "#/$defs/digest" } }
+    },
+    "omission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["declaration", "id", "kind"],
+      "properties": {
+        "declaration": { "type": "string" },
+        "id": { "type": "string" },
+        "kind": { "type": "string" },
+        "part": { "type": "string" }
+      }
+    },
+    "meaning": {
+      "anyOf": [
+        { "$ref": "#/$defs/conceptMeaning" }, { "$ref": "#/$defs/typeMeaning" }, { "$ref": "#/$defs/eventMeaning" }, { "$ref": "#/$defs/readModelMeaning" },
+        { "$ref": "#/$defs/commandMeaning" }, { "$ref": "#/$defs/queryMeaning" }, { "$ref": "#/$defs/reducerMeaning" }, { "$ref": "#/$defs/specificationMeaning" }
+      ]
+    },
+    "conceptMeaning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "definition"],
+      "properties": {
+        "id": { "type": "string" }, "kind": { "const": "concept" }, "definition": { "$ref": "#/$defs/conceptDefinition" }
+      }
+    },
+    "typeMeaning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "definition"],
+      "properties": {
+        "id": { "type": "string" }, "kind": { "const": "type" }, "definition": { "$ref": "#/$defs/propertiesDefinition" }
+      }
+    },
+    "eventMeaning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "sliceKind", "definition"],
+      "properties": {
+        "id": { "type": "string" }, "kind": { "const": "event" }, "sliceKind": { "type": "string" }, "definition": { "$ref": "#/$defs/propertiesDefinition" }
+      }
+    },
+    "readModelMeaning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "sliceKind", "definition"],
+      "properties": {
+        "id": { "type": "string" }, "kind": { "const": "readModel" }, "sliceKind": { "type": "string" }, "definition": { "$ref": "#/$defs/propertiesDefinition" }
+      }
+    },
+    "commandMeaning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "sliceKind", "definition"],
+      "properties": {
+        "id": { "type": "string" }, "kind": { "const": "command" }, "sliceKind": { "type": "string" }, "definition": { "$ref": "#/$defs/commandDefinition" }
+      }
+    },
+    "queryMeaning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "sliceKind", "definition"],
+      "properties": {
+        "id": { "type": "string" }, "kind": { "const": "query" }, "sliceKind": { "type": "string" }, "definition": { "$ref": "#/$defs/queryDefinition" }
+      }
+    },
+    "reducerMeaning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "sliceKind", "definition"],
+      "properties": {
+        "id": { "type": "string" }, "kind": { "const": "reducer" }, "sliceKind": { "type": "string" }, "definition": { "$ref": "#/$defs/reducerDefinition" }
+      }
+    },
+    "specificationMeaning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "sliceKind", "definition"],
+      "properties": {
+        "id": { "type": "string" }, "kind": { "const": "specification" }, "sliceKind": { "type": "string" }, "definition": { "$ref": "#/$defs/specificationDefinition" }
+      }
+    },
+    "propertiesDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["properties"],
+      "properties": { "properties": { "$ref": "#/$defs/artifactProperties" } }
+    },
+    "artifactProperties": { "type": "array", "items": { "$ref": "#/$defs/artifactProperty" } },
+    "artifactProperty": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "type"],
+      "properties": {
+        "name": { "type": "string" }, "type": { "type": "string" }, "collection": { "const": true }, "optional": { "const": true }, "identifier": { "const": true }
+      }
+    },
+    "conceptDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "attributes", "validations"],
+      "properties": {
+        "type": { "type": "string" },
+        "values": { "type": "array", "items": { "$ref": "#/$defs/enumValue" } },
+        "attributes": { "type": "array", "items": { "$ref": "#/$defs/attribute" } },
+        "validations": { "$ref": "#/$defs/validations" }
+      }
+    },
+    "enumValue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": { "name": { "type": "string" }, "number": { "type": "integer" } }
+    },
+    "attribute": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": { "name": { "type": "string" }, "reason": { "type": "string" } }
+    },
+    "validations": { "type": "array", "items": { "$ref": "#/$defs/validation" } },
+    "validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["property", "predicate"],
+      "properties": { "property": { "type": "string" }, "predicate": { "type": "string" }, "message": { "type": "string" } }
+    },
+    "commandDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["properties", "validations", "produces", "reads"],
+      "properties": {
+        "properties": { "$ref": "#/$defs/artifactProperties" },
+        "validations": { "$ref": "#/$defs/validations" },
+        "produces": { "type": "array", "items": { "$ref": "#/$defs/eventReference" } },
+        "reads": { "type": "array", "items": { "$ref": "#/$defs/readModelReference" } }
+      }
+    },
+    "eventReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["event"],
+      "properties": { "event": { "type": "string" } }
+    },
+    "readModelReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["readModel"],
+      "properties": { "readModel": { "type": "string" }, "sourceMember": { "type": "string" } }
+    },
+    "queryDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["returns", "parameters"],
+      "properties": {
+        "returns": { "$ref": "#/$defs/typeUse" },
+        "by": { "$ref": "#/$defs/parameter" },
+        "parameters": { "type": "array", "items": { "$ref": "#/$defs/parameter" } }
+      }
+    },
+    "typeUse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": { "type": { "type": "string" }, "collection": { "const": true }, "optional": { "const": true } }
+    },
+    "parameter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "type"],
+      "properties": { "name": { "type": "string" }, "type": { "type": "string" }, "collection": { "const": true }, "optional": { "const": true } }
+    },
+    "reducerDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["readModel", "rules"],
+      "properties": { "readModel": { "type": "string" }, "rules": { "type": "array", "items": { "$ref": "#/$defs/eventReference" } } }
+    },
+    "specificationDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["steps"],
+      "properties": { "steps": { "type": "array", "items": { "$ref": "#/$defs/step" } } }
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["phase", "kind"],
+      "properties": {
+        "phase": { "type": "string" },
+        "kind": { "type": "string" },
+        "artifact": { "type": "string" },
+        "eventSource": { "$ref": "#/$defs/literal" },
+        "values": { "$ref": "#/$defs/mappings" },
+        "arguments": { "$ref": "#/$defs/mappings" },
+        "results": { "type": "array", "items": { "$ref": "#/$defs/stepResult" } },
+        "error": { "type": "string" }
+      }
+    },
+    "stepResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["values"],
+      "properties": { "values": { "$ref": "#/$defs/mappings" } }
+    },
+    "mappings": { "type": "array", "items": { "$ref": "#/$defs/mapping" } },
+    "mapping": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "value"],
+      "properties": { "name": { "type": "string" }, "value": { "$ref": "#/$defs/literal" } }
+    },
+    "literal": {
+      "anyOf": [{ "$ref": "#/$defs/nullLiteral" }, { "$ref": "#/$defs/textLiteral" }, { "$ref": "#/$defs/booleanLiteral" }]
+    },
+    "nullLiteral": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": { "kind": { "const": "null" } }
+    },
+    "textLiteral": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "value"],
+      "properties": { "kind": { "enum": ["text", "number"] }, "value": { "type": "string" } }
+    },
+    "booleanLiteral": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "value"],
+      "properties": { "kind": { "const": "boolean" }, "value": { "type": "boolean" } }
+    }
+  }
+}

@@ -1,0 +1,11 @@
+domain Banking
+
+module Accounts
+
+  feature Accounts
+
+    slice StateChange Close
+
+      event AccountClosed
+        file Accounts/Close/AccountClosed.cs
+        accountId Uuid identifier
