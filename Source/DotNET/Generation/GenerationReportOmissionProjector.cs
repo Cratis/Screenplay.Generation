@@ -37,7 +37,7 @@ internal sealed class GenerationReportOmissionProjector(IReadOnlyDictionary<obje
             {
                 escaped.Append(id, index++, 2);
             }
-            else if (char.IsControl(id[index]) || char.IsSurrogate(id[index]) || id[index] == '\uFFFE')
+            else if (IsUnwritable(id[index]))
             {
                 escaped.Append(Escape(id[index]));
             }
@@ -52,6 +52,9 @@ internal sealed class GenerationReportOmissionProjector(IReadOnlyDictionary<obje
         var trimmed = normalized.TrimEnd();
         return trimmed + string.Concat(normalized[trimmed.Length..].Select(Escape));
     }
+
+    // Only reached for a surrogate that is not part of a pair.
+    static bool IsUnwritable(char character) => char.IsControl(character) || char.IsSurrogate(character) || character == '\uFFFE';
 
     static string Escape(char character) => $"\\u{(int)character:X4}";
 
