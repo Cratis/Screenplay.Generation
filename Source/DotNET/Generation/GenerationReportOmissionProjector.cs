@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.Collections.Immutable;
+using System.Text;
 using Cratis.Screenplay.Syntax;
 
 namespace Cratis.Screenplay.Generation;
@@ -22,6 +23,41 @@ internal sealed class GenerationReportOmissionProjector(IReadOnlyDictionary<obje
             .OrderBy(omission => omission.Id, StringComparer.Ordinal)
     ];
 
+    static GenerationReportOmission Omission(string declaration, string kind, string? part = null) =>
+        new() { Declaration = declaration, Kind = kind, Part = part };
+
+    // Container and declaration names are not checked as meaning identifiers, and no name may refuse a report.
+    // The id starts with its kind, so only its end can carry outer whitespace.
+    static string Writable(string id)
+    {
+        var escaped = new StringBuilder(id.Length);
+        for (var index = 0; index < id.Length; index++)
+        {
+            if (char.IsSurrogatePair(id, index))
+            {
+                escaped.Append(id, index++, 2);
+            }
+            else if (IsUnwritable(id[index]))
+            {
+                escaped.Append(Escape(id[index]));
+            }
+            else
+            {
+                escaped.Append(id[index]);
+            }
+        }
+
+        // Normalize throws for lone surrogates and U+FFFE, so they are escaped first.
+        var normalized = escaped.ToString().Normalize(NormalizationForm.FormC);
+        var trimmed = normalized.TrimEnd();
+        return trimmed + string.Concat(normalized[trimmed.Length..].Select(Escape));
+    }
+
+    // Only reached for a surrogate that is not part of a pair.
+    static bool IsUnwritable(char character) => char.IsControl(character) || char.IsSurrogate(character) || character == '\uFFFE';
+
+    static string Escape(char character) => $"\\u{(int)character:X4}";
+
     static bool HasMeaning(FeatureSyntax feature) => feature.Features.Any(HasMeaning) || feature.Slices.Any(slice => Declarations(slice).Any());
 
     static IEnumerable<(SyntaxNode Node, string Kind)> Declarations(SliceSyntax slice) =>
@@ -35,13 +71,13 @@ internal sealed class GenerationReportOmissionProjector(IReadOnlyDictionary<obje
     // Containers have no meaning entry. Their names only reach the meaning through the ids of the declarations below them.
     static IEnumerable<GenerationReportOmission> Container(SyntaxNode node, string kind, string[] scope, bool hasMeaning)
     {
-        var id = scope.Length == 0 ? kind : $"{kind}:{string.Join('.', scope)}";
-        return (hasMeaning ? [] : new[] { new GenerationReportOmission(id, kind) })
-            .Concat(Parts(node, []).Select(part => new GenerationReportOmission(id, kind, part)))
+        var id = scope.Length == 0 ? kind : Writable($"{kind}:{string.Join('.', scope)}");
+        return (hasMeaning ? [] : new[] { Omission(id, kind) })
+            .Concat(Parts(node, []).Select(part => Omission(id, kind, part)))
             .Concat(Members(node)
                 .Where(member => member.DeclarationKind is not null)
                 .SelectMany(member => member.DeclarationNames(node)
-                    .Select(name => new GenerationReportOmission($"{member.DeclarationKind}:{string.Join('.', scope.Append(name))}", member.DeclarationKind!))));
+                    .Select(name => Omission(Writable($"{member.DeclarationKind}:{string.Join('.', scope.Append(name))}"), member.DeclarationKind!))));
     }
 
     static IEnumerable<string> Parts(SyntaxNode node, string[] path) => Members(node).SelectMany(member =>
@@ -56,7 +92,7 @@ internal sealed class GenerationReportOmissionProjector(IReadOnlyDictionary<obje
         GenerationReportSyntaxCoverage.Types.TryGetValue(node.GetType(), out var members) ? members : [];
 
     IEnumerable<GenerationReportOmission> Declaration(SyntaxNode node, string kind) =>
-        Parts(node, []).Select(part => new GenerationReportOmission(ids[node], kind, part));
+        Parts(node, []).Select(part => Omission(ids[node], kind, part));
 
     IEnumerable<GenerationReportOmission> Module(ModuleSyntax module) =>
         Container(module, "module", [module.Name], module.Features.Any(HasMeaning))

@@ -1,0 +1,45 @@
+domain Banking
+
+concept Status : Enum
+  file Concepts/Status.cs
+  open = 2
+  closed = 7
+  validate
+    rule BeValidStatus message "Status is invalid"
+
+type Contact
+  email String
+
+module Accounts
+
+  feature Opening
+
+    slice StateChange Register
+
+      command Register
+        description "Registers the account"
+        owner String
+        reads Account by owner
+        validate
+          owner rule BeValidOwner message "Owner is invalid"
+        produces Registered
+
+      event Registered
+        contact Contact
+
+      specification Registration
+        file RegistrationScenario.cs
+        when Register
+          owner = "Ada"
+        then error "Already registered"
+
+    slice StateView View
+
+      query GetAccount => Account
+        filter owner String
+
+      readmodel Account
+        owner String
+
+      reducer UpdateAccount => Account
+        on Registered

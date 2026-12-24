@@ -12,7 +12,7 @@ public sealed record GenerationReport
     public const string SchemaName = "cratis.screenplay.generation.report";
 
     /// <summary>The current preview schema version in major.minor form.</summary>
-    public const string CurrentSchemaVersion = "0.3";
+    public const string CurrentSchemaVersion = "0.4";
 
     /// <summary>Gets the schema name.</summary>
     public string Schema => SchemaName;
@@ -34,6 +34,12 @@ public sealed record GenerationReport
 
     /// <summary>Gets the canonical diagnostic observations.</summary>
     public ImmutableArray<GenerationReportObservation> Observations { get; init; } = [];
+
+    /// <summary>
+    /// Gets the verified syntax that <see cref="Meaning"/> does not carry. Written whenever the meaning is, and empty
+    /// when verification failed. It is not an input to any embedded fingerprint.
+    /// </summary>
+    public ImmutableArray<GenerationReportOmission> Omissions { get; init; } = [];
 
     /// <summary>Gets the referenced projects.</summary>
     public ImmutableArray<GenerationReportProject> Projects { get; init; } = [];
