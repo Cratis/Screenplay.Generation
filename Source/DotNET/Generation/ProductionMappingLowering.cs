@@ -20,8 +20,25 @@ internal static class ProductionMappingLowering
         var stated = productions.Select(_ => context.ProductionMappingFor(_.Key)).OfType<ResolvedProductionMapping>().ToArray();
         var target = productions.First().Key;
 
-        if (!CanMap(stated) ||
-            context.Artifact(target.Target, ArtifactKind.Event, target.TargetScope) is not { } produced)
+        if (!CanMap(stated))
+        {
+            return [];
+        }
+
+        // The line names one event, so nothing can be judged when several events share that name.
+        if (productions.Select(_ => (_.Key.Target, _.Key.TargetScope)).Distinct().Skip(1).Any())
+        {
+            Report(
+                command,
+                context,
+                GenerationDiagnosticCodes.UnusableEventPropertyMapping,
+                GenerationDiagnosticOutcome.Unsupported,
+                $"Command '{command.Name}' produces '{eventName}' with unusable mappings: more than one event is named '{eventName}'",
+                stated);
+            return [];
+        }
+
+        if (context.Artifact(target.Target, ArtifactKind.Event, target.TargetScope) is not { } produced)
         {
             return [];
         }
@@ -38,6 +55,30 @@ internal static class ProductionMappingLowering
     static bool CanMap(ResolvedProductionMapping[] stated) =>
         stated.Length > 0 && !stated.Any(_ => _.IsConflicted);
 
+    static void Report(
+        ArtifactDefinition command,
+        LoweringContext context,
+        string code,
+        GenerationDiagnosticOutcome outcome,
+        string message,
+        IEnumerable<ResolvedProductionMapping> about)
+    {
+        var mappings = about.ToArray();
+        context.Sink.Omit(
+            Warning(code, outcome, message) with
+            {
+                Subject = command.Key.Subject,
+                Source = mappings.Select(_ => _.Source).FirstOrDefault(_ => _ is not null)
+            },
+            [.. mappings.Select(_ => GenerationFactSemanticKey.ProductionMapping(_.Definitions[0]))]);
+    }
+
+    // A bare 'true', 'false' or 'null' is read back as a literal, not as a command property.
+    static bool IsReadAsLiteral(string name) =>
+        string.Equals(name, "true", StringComparison.Ordinal) ||
+        string.Equals(name, "false", StringComparison.Ordinal) ||
+        string.Equals(name, "null", StringComparison.Ordinal);
+
     sealed class Production(
         ArtifactDefinition command,
         string eventName,
@@ -51,6 +92,8 @@ internal static class ProductionMappingLowering
             if (mapping is null && !property.Type.IsOptional)
             {
                 Report(
+                    command,
+                    context,
                     GenerationDiagnosticCodes.MissingEventPropertyMapping,
                     GenerationDiagnosticOutcome.Unknown,
                     $"Command '{command.Name}' produces '{eventName}' without a mapping for required property '{property.Name}'",
@@ -115,6 +158,12 @@ internal static class ProductionMappingLowering
                 return null;
             }
 
+            if (IsReadAsLiteral(mapping.SourceProperty))
+            {
+                Unusable(property.Name, $"the source '{mapping.SourceProperty}' would be read as a literal");
+                return null;
+            }
+
             if (!Fits(source.Type, property.Type))
             {
                 Unusable(property.Name, $"the type of command property '{mapping.SourceProperty}' does not fit");
@@ -130,21 +179,11 @@ internal static class ProductionMappingLowering
             (!source.IsOptional || target.IsOptional);
 
         void Unusable(string property, string reason, IEnumerable<ResolvedProductionMapping>? about = null) => Report(
+            command,
+            context,
             GenerationDiagnosticCodes.UnusableEventPropertyMapping,
             GenerationDiagnosticOutcome.Unsupported,
             $"Command '{command.Name}' produces '{eventName}' with an unusable mapping for property '{property}': {reason}",
             about ?? stated.Where(_ => _.Definitions[0].Mappings.Any(mapping => mapping.EventProperty == property)));
-
-        void Report(string code, GenerationDiagnosticOutcome outcome, string message, IEnumerable<ResolvedProductionMapping> about)
-        {
-            var mappings = about.ToArray();
-            context.Sink.Omit(
-                Warning(code, outcome, message) with
-                {
-                    Subject = command.Key.Subject,
-                    Source = mappings.Select(_ => _.Source).FirstOrDefault(_ => _ is not null)
-                },
-                [.. mappings.Select(_ => GenerationFactSemanticKey.ProductionMapping(_.Definitions[0]))]);
-        }
     }
 }

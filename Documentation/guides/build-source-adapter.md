@@ -494,7 +494,7 @@ The execution and derivation snapshots are not a history model. They have no ser
 
 ### Map the properties of produced events
 
-A `RelationshipFact` of kind `Produces` says that a command appends an event. It does not say how the event is filled, and Screenplay only binds a `produces` line that maps every required event property. State what the source proves with a `ProductionMappingFact`, and declare the `GenerationFactCapability.ProductionMapping` capability.
+A `RelationshipFact` of kind `Produces` says that a command appends an event. It does not say how the event is filled, and on a command without a handler, Screenplay only binds a `produces` line that maps every required event property. State what the source proves with a `ProductionMappingFact`, and declare the `GenerationFactCapability.ProductionMapping` capability.
 
 ```csharp
 var mapping = new ProductionMappingFact
@@ -523,9 +523,10 @@ Here `command`, `evidence` and `production` are the command subject, the evidenc
 - Reuse the exact relationship key, including its discriminator and scopes. One fact covers one production and holds all of its mappings.
 - Both names are the `PropertyDefinition.Name` values you put on the command and event artifacts, compared ordinally. Generation does not change case, so do not use language member names that differ from them.
 - The only supported source is a direct command property. Leave out literals, event time, caller identity, nested paths, templates, computed values and values from reads.
-- Contribute only what you can prove. Each required event property without a mapping is reported as `GEN0109`, and the document does not bind until it is mapped.
+- Contribute only what you can prove. Each required event property without a mapping is reported as `GEN0109`. On a command without a handler, the document does not bind until it is mapped.
 - An empty `Mappings` list states that you looked and could prove none. Without a fact, the production is written without mappings and nothing is reported.
-- A mapping that names an unknown property or has a type that does not fit is left out and reported as `GEN0110`. Two facts that disagree about one production are reported as the error `GEN0111`.
+- A mapping that names an unknown property, has a type that does not fit or uses a command property named `true`, `false` or `null` is left out and reported as `GEN0110`. Two facts that disagree about one production are reported as the error `GEN0111`.
+- When one command produces two events that share a name, no mappings are written for that `produces` line and `GEN0110` is reported.
 
 ## Validator facts
 
