@@ -30,9 +30,9 @@ static class GenerationReportProjector
         var adapterRun = run.Definition.AdapterRun!;
         var derivation = adapterRun.Derivation!;
         var refusals = ImmutableArray.CreateBuilder<GenerationDiagnostic>();
-        var (meaning, ids, hasInvalidIdentifier) = run.IsVerified
+        var (meaning, ids, _, hasInvalidIdentifier) = run.IsVerified
             ? GenerationReportMeaningProjector.Project(run.Definition.Application)
-            : ([], new Dictionary<object, string>(), false);
+            : ([], new Dictionary<object, string>(), [], false);
         var facts = Roster(adapterRun, derivation, new(run, ids), refusals);
         var entries = Observations(run, adapterRun, derivation, facts);
         ImmutableArray<GenerationReportObservation> observations = [.. entries.Select(entry => entry.Observation)];
