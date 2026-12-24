@@ -59,6 +59,7 @@ static class BackendScopeOwnershipValidator
         ArtifactMemberTypeUseFact use => TypeUseEndpoints(use, facts),
         TypeUseBindingFact binding => [new Endpoint(binding.Definition.Target.Subject, binding.Definition.Target.Scope, binding.Definition.Target.Kind)],
         RelationshipFact relationship => [new Endpoint(relationship.Definition.Key.Source, relationship.Definition.Key.SourceScope), new Endpoint(relationship.Definition.Key.Target, relationship.Definition.Key.TargetScope)],
+        ProductionMappingFact production => [new Endpoint(production.Definition.Production.Source, production.Definition.Production.SourceScope), new Endpoint(production.Definition.Production.Target, production.Definition.Production.TargetScope)],
         _ => FacetEndpoints(fact)
     };
 

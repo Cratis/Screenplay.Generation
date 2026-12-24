@@ -13,6 +13,7 @@ static class GenerationFactDiscriminatorValidator
     static readonly DiscriminatorRule<GenerationSliceKind> _sliceKind = new(GenerationSliceKind.Unknown, GenerationDiagnosticCodes.UnsupportedSliceKind);
     static readonly DiscriminatorRule<TypeUseShapeKind> _typeUseShapeKind = new(TypeUseShapeKind.Unknown, GenerationDiagnosticCodes.UnsupportedTypeUseShapeKind);
     static readonly DiscriminatorRule<ArtifactMemberRoleKind> _artifactMemberRoleKind = new(ArtifactMemberRoleKind.Unknown, GenerationDiagnosticCodes.UnsupportedArtifactMemberRoleKind);
+    static readonly DiscriminatorRule<EventPropertySourceKind> _eventPropertySourceKind = new(EventPropertySourceKind.Unknown, GenerationDiagnosticCodes.UnusableEventPropertyMapping);
     static readonly DiscriminatorRule<RelationshipKind> _relationshipKind = new(RelationshipKind.Unknown, GenerationDiagnosticCodes.UnsupportedRelationshipKind);
     static readonly DiscriminatorRule<ConceptRepresentationKind> _conceptRepresentationKind = new(ConceptRepresentationKind.Unknown, GenerationDiagnosticCodes.UnsupportedConceptRepresentationKind);
     static readonly DiscriminatorRule<GenerationPrimitiveKind> _primitiveKind = new(GenerationPrimitiveKind.Unknown, GenerationDiagnosticCodes.UnsupportedPrimitiveKind);
@@ -89,6 +90,14 @@ static class GenerationFactDiscriminatorValidator
                 break;
             case RelationshipFact relationship:
                 Validate(fact, relationship.Definition.Key.Kind, _relationshipKind, diagnostics);
+                break;
+            case ProductionMappingFact production:
+                Validate(fact, production.Definition.Production.Kind, _relationshipKind, diagnostics);
+                foreach (var mapping in production.Definition.Mappings)
+                {
+                    Validate(fact, mapping.SourceKind, _eventPropertySourceKind, diagnostics);
+                }
+
                 break;
             case ConceptRepresentationFact or ConceptAttributeFact or ConceptValidationRuleFact:
                 ValidateConceptFamily(fact, diagnostics);

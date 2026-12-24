@@ -144,6 +144,7 @@ static class AdapterRunCanonicalizer
         },
         EntryPointInputTransferFact transfer => transfer with { Definition = transfer.Definition with { Method = Subject(transfer.Definition.Method), Artifact = ArtifactKey(transfer.Definition.Artifact) } },
         RelationshipFact relationship => relationship with { Definition = Relationship(relationship.Definition) },
+        ProductionMappingFact production => production with { Definition = ProductionMapping(production.Definition) },
         _ => DeclarationInputFactDefinition(fact)
     };
 
@@ -543,19 +544,39 @@ static class AdapterRunCanonicalizer
 
     static RelationshipDefinition Relationship(RelationshipDefinition definition) => new()
     {
-        Key = new RelationshipKey
-        {
-            Kind = definition.Key.Kind,
-            Source = Subject(definition.Key.Source),
-            Target = Subject(definition.Key.Target),
-            Discriminator = definition.Key.Discriminator,
-            SourceScope = Scope(definition.Key.SourceScope),
-            TargetScope = Scope(definition.Key.TargetScope)
-        },
+        Key = RelationshipKey(definition.Key),
         SourceMember = definition.SourceMember,
         TargetMember = definition.TargetMember,
         IsCollection = definition.IsCollection,
         IsOptional = definition.IsOptional
+    };
+
+    static RelationshipKey RelationshipKey(RelationshipKey key) => new()
+    {
+        Kind = key.Kind,
+        Source = Subject(key.Source),
+        Target = Subject(key.Target),
+        Discriminator = key.Discriminator,
+        SourceScope = Scope(key.SourceScope),
+        TargetScope = Scope(key.TargetScope)
+    };
+
+    static ProductionMappingDefinition ProductionMapping(ProductionMappingDefinition definition) => new()
+    {
+        Production = RelationshipKey(definition.Production),
+        Mappings =
+        [
+            .. definition.Mappings
+                .OrderBy(mapping => mapping.EventProperty, StringComparer.Ordinal)
+                .ThenBy(mapping => mapping.SourceKind)
+                .ThenBy(mapping => mapping.SourceProperty, StringComparer.Ordinal)
+                .Select(mapping => new EventPropertyMapping
+                {
+                    EventProperty = mapping.EventProperty,
+                    SourceKind = mapping.SourceKind,
+                    SourceProperty = mapping.SourceProperty
+                })
+        ]
     };
 
     static ConceptRepresentationDefinition ConceptRepresentation(ConceptRepresentationDefinition definition) => new()

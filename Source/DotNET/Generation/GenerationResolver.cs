@@ -71,6 +71,7 @@ public sealed class GenerationResolver
             diagnostics);
         var placements = ResolvePlacements(facts.OfType<ArtifactPlacementFact>(), diagnostics);
         var relationships = ResolveRelationships(facts.OfType<RelationshipFact>(), diagnostics);
+        var productionMappings = ProductionMappingResolver.Resolve(facts.OfType<ProductionMappingFact>(), diagnostics);
         var specificationFacts = SpecificationFactResolver.Resolve(
             facts.OfType<SpecificationScenarioFact>(),
             facts.OfType<SpecificationStepFact>(),
@@ -103,6 +104,7 @@ public sealed class GenerationResolver
             Placements = placements,
             PlacementNormalizations = normalization.Records,
             Relationships = relationships,
+            ProductionMappings = productionMappings,
             SpecificationScenarios = specificationFacts.Scenarios,
             SpecificationSteps = specificationFacts.Steps,
             SpecificationValues = specificationFacts.Values,

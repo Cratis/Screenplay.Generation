@@ -90,6 +90,18 @@ static class Structural
     public static string RelationshipKey(RelationshipKey key) =>
         WithScopes(Node(Integer((int)key.Kind), key.Source.Value, key.Target.Value, key.Discriminator), key.SourceScope, key.TargetScope);
 
+    /// <summary>Encodes one production's mapping set; the contributed list order does not matter.</summary>
+    /// <param name="definition">The production mapping definition.</param>
+    /// <returns>The encoded definition.</returns>
+    public static string ProductionMapping(ProductionMappingDefinition definition) =>
+        Node(
+            RelationshipKey(definition.Production),
+            Sequence(
+                definition.Mappings
+                    .Select(mapping => Node(mapping.EventProperty, Integer((int)mapping.SourceKind), mapping.SourceProperty))
+                    .Order(StringComparer.Ordinal),
+                mapping => mapping));
+
     public static string Relationship(RelationshipDefinition definition) =>
         Node(
             RelationshipKey(definition.Key),
@@ -276,6 +288,7 @@ static class Structural
         ArtifactPlacementFact => (int)GenerationFactCapability.ArtifactPlacement,
         ArtifactSourcePlacementCandidateFact => (int)GenerationFactCapability.ArtifactSourcePlacementCandidate,
         RelationshipFact => (int)GenerationFactCapability.Relationship,
+        ProductionMappingFact => (int)GenerationFactCapability.ProductionMapping,
         _ => ConceptFamily(fact)
     };
 
@@ -415,6 +428,7 @@ static class Structural
     static string DomainFactDefinition(GenerationFact fact) => fact switch
     {
         RelationshipFact relationship => Node("relationship", Relationship(relationship.Definition)),
+        ProductionMappingFact production => Node("production-mapping", ProductionMapping(production.Definition)),
         ConceptRepresentationFact representation => Node("concept-representation", ConceptRepresentation(representation.Definition)),
         ConceptAttributeFact attribute => Node("concept-attribute", ConceptAttribute(attribute.Definition)),
         ConceptValidationRuleFact validation => Node("concept-validation-rule", ConceptValidationRule(validation.Definition)),

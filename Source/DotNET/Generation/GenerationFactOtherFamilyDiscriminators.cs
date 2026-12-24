@@ -68,6 +68,9 @@ internal static class GenerationFactOtherFamilyDiscriminators
         EntryPointInputTransferFact transfer => GenerationFactDiscriminators.Supported(transfer.Definition.Artifact.Kind, ArtifactKind.Unknown) && GenerationFactDiscriminators.Supported(transfer.Definition.Kind, RelationshipKind.Unknown),
         MethodExecutionClassificationFact classification => GenerationFactDiscriminators.Supported(classification.Definition.Kind, MethodExecutionKind.Unknown),
         RelationshipFact relationship => GenerationFactDiscriminators.Supported(relationship.Definition.Key.Kind, RelationshipKind.Unknown),
+        ProductionMappingFact production =>
+            GenerationFactDiscriminators.Supported(production.Definition.Production.Kind, RelationshipKind.Unknown) &&
+            production.Definition.Mappings.All(mapping => GenerationFactDiscriminators.Supported(mapping.SourceKind, EventPropertySourceKind.Unknown)),
         _ => true
     };
 }

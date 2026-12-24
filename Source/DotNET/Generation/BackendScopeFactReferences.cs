@@ -45,6 +45,7 @@ static class BackendScopeFactReferences
         TypeUseCompatibilityProjectionFact projection => BackendScopeObservationReferences.TypeScopes(projection.Definition?.Type),
         TypeUseBindingFact binding => [binding.Definition.Member.Artifact.Scope, binding.Definition.Target.Scope],
         RelationshipFact relationship => [relationship.Definition.Key.SourceScope, relationship.Definition.Key.TargetScope],
+        ProductionMappingFact production => [production.Definition.Production.SourceScope, production.Definition.Production.TargetScope],
         _ => UsageScopes(fact)
     };
 
