@@ -113,7 +113,7 @@ The fact purpose comes from the fact family. A proposed internal table is comple
 
 | Purpose | Families (wire names are camelCase `GenerationFactCapability` members) |
 | --- | --- |
-| `businessMeaning` | `artifact`, `artifactPlacement`, `relationship`, `conceptRepresentation`, `conceptAttribute`, `conceptValidationRule`, `specificationScenario`, `specificationStep`, `specificationValue`, `backendScope`, `artifactDeclaration`, `artifactMemberDeclaration`, `typeUseBinding`, and `artifactMemberRole` when the role is `EventSourceIdentifier` (the same rule as the private `ContributesSyntax` in `GenerationFactDispositionCalculator.cs`) |
+| `businessMeaning` | `artifact`, `artifactPlacement`, `relationship`, `productionMapping`, `conceptRepresentation`, `conceptAttribute`, `conceptValidationRule`, `specificationScenario`, `specificationStep`, `specificationValue`, `backendScope`, `artifactDeclaration`, `artifactMemberDeclaration`, `typeUseBinding`, and `artifactMemberRole` when the role is `EventSourceIdentifier` (the same rule as the private `ContributesSyntax` in `GenerationFactDispositionCalculator.cs`) |
 | `realization` | `artifactMemberTypeUse`, other `artifactMemberRole` roles, `artifactUsageDeclaration`, `methodArtifactUsage`, `entryPoint`, `methodExecutionClassification`, `methodFactSupport`, `declarationInputMemberDeclaration`, `declarationInputMemberTypeUse`, `entryPointInputTransfer`, `artifactSourcePlacementCandidate`, `typeUseBindingPolicy`, `typeUseCompatibilityProjection`, `artifactMemberRoleSelection`, `methodDeclarationExecution` |
 | `uncertain` | `typeUseTargetOmitted`, `declarationInputMemberTargetOmitted`, `occurrenceOmissionDiagnostic`, `methodDiagnosticProjection` |
 
