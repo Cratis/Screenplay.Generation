@@ -258,8 +258,9 @@ internal sealed class PrintedDocumentReportProjector
         return _provenanceOnly.Contains(fact) ? GenerationFactDisposition.ProvenanceOnly : GenerationFactDisposition.Conflicted;
     }
 
-    bool IsExplained(string fact) =>
-        _links.Contains(fact) || _provenanceOnly.Contains(fact) || _outcomes[fact].Any(outcome => outcome is not null);
+    // A fact without an id cannot be named, and the report is refused for it.
+    bool IsExplained(string? fact) =>
+        fact is null || _links.Contains(fact) || _provenanceOnly.Contains(fact) || _outcomes[fact].Any(outcome => outcome is not null);
 
     void Refuse(string code, string member, string? fact = null) => _refusals.Add(GenerationReportValidator.Refusal(code, member, fact));
 }

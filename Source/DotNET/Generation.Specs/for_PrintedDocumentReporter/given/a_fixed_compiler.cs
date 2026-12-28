@@ -15,14 +15,15 @@ namespace Cratis.Screenplay.Generation.for_PrintedDocumentReporter.given;
 /// </summary>
 /// <param name="fixedApplication">The application.</param>
 /// <param name="fixedSource">The text of the application.</param>
-/// <param name="diagnostics">The diagnostics of the compiler, which it clears when the application is printed.</param>
-sealed class a_fixed_compiler(ApplicationSyntax fixedApplication, string fixedSource, List<Diagnostic>? diagnostics = null) : IScreenplayCompiler, IScreenplayPrinter
+/// <param name="diagnostics">The diagnostics of the compiler.</param>
+/// <param name="whenPrinting">What happens to those diagnostics when the application is printed.</param>
+sealed class a_fixed_compiler(ApplicationSyntax fixedApplication, string fixedSource, List<Diagnostic>? diagnostics = null, Action<List<Diagnostic>>? whenPrinting = null) : IScreenplayCompiler, IScreenplayPrinter
 {
     public CompilationResult<ApplicationSyntax> Compile(string source) => new(fixedApplication, diagnostics ?? []);
 
     public string Print(ApplicationSyntax application)
     {
-        diagnostics?.Clear();
+        whenPrinting?.Invoke(diagnostics!);
         return fixedSource;
     }
 

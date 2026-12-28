@@ -24,6 +24,7 @@ public class when_input_cannot_be_reported : given.a_printed_document
             ["unknown-provenance-only"] = Input with { ProvenanceOnly = [.. Input.ProvenanceOnly, unknown] },
             ["diagnostic-about-an-unknown-fact"] = WithDiagnostic(Loss with { Facts = [unknown] }),
             ["diagnostic-with-lineage"] = WithDiagnostic(Loss with { Lineage = lineage }),
+            ["fact-without-an-id"] = Input with { Source = null, Links = [], ProvenanceOnly = [], Facts = [Input.Facts[0] with { Id = new() { Value = null! } }] },
             ["duplicate-fact"] = Input with { Facts = [.. Input.Facts, Input.Facts[0]] },
             ["text-without-exact-bytes"] = Input with { Source = DocumentText + "\uD800" }
         };
@@ -42,6 +43,7 @@ public class when_input_cannot_be_reported : given.a_printed_document
     [InlineData("unknown-provenance-only", GenerationDiagnosticCodes.UnresolvedReportLink)]
     [InlineData("diagnostic-about-an-unknown-fact", GenerationDiagnosticCodes.UnresolvedReportLink)]
     [InlineData("diagnostic-with-lineage", GenerationDiagnosticCodes.UnclassifiedReportValue)]
+    [InlineData("fact-without-an-id", GenerationDiagnosticCodes.UnsafeReportValue)]
     [InlineData("duplicate-fact", GenerationDiagnosticCodes.DuplicateReportIdentity)]
     [InlineData("text-without-exact-bytes", GenerationDiagnosticCodes.UnsafeReportValue)]
     void should_refuse_the_report(string fixture, string code)

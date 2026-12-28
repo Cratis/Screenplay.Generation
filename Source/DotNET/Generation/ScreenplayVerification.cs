@@ -31,9 +31,10 @@ sealed record ScreenplayVerification(ApplicationSyntax? Application, ImmutableAr
     {
         var result = compiler.Compile(source);
 
-        // The compiler owns its list and may change it while the document is printed again, so it is read first.
+        // The compiler owns its list and may change it while the document is printed again, so the outcome is read first.
         List<GenerationDiagnostic> diagnostics = [.. CompilationDiagnostics(result)];
-        if (result.Success && printer.Print(result.Value!) != source)
+        var application = result.Success ? result.Value : null;
+        if (application is not null && printer.Print(application) != source)
         {
             diagnostics.Add(new GenerationDiagnostic
             {
@@ -44,7 +45,7 @@ sealed record ScreenplayVerification(ApplicationSyntax? Application, ImmutableAr
             });
         }
 
-        return new(result.Success ? result.Value : null, [.. diagnostics]);
+        return new(application, [.. diagnostics]);
     }
 
     static IEnumerable<GenerationDiagnostic> CompilationDiagnostics(CompilationResult<ApplicationSyntax> result)
