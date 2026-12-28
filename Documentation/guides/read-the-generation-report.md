@@ -43,6 +43,27 @@ If your own generator prints the `.play` file, use `PrintedDocumentReporter`.
 Pass the exact text, your adapter, the facts it read and your diagnostics. Admit
 the facts first: the report states that they are admitted.
 
+```csharp
+var result = new PrintedDocumentReporter().Report(new PrintedDocumentReportInput
+{
+    Source = playText,
+    Adapter = adapterDescriptor,
+    Facts = facts,
+    Diagnostics = [new() { Stage = GenerationReportStage.Lowering, Diagnostic = diagnostic }],
+    Links =
+    [
+        new()
+        {
+            Fact = new() { Value = "event:OrderPlaced" },
+            Kind = "event",
+            Path = ["Sales", "Orders", "Place"],
+            Name = "OrderPlaced"
+        }
+    ],
+    ProvenanceOnly = [new() { Value = "placement:OrderPlaced" }]
+});
+```
+
 Links say which declaration in the document represents a fact. A link has the id
 of the fact, the kind of the declaration as the report writes it, such as
 `event`, the names of its module, features and slice as `Path`, and its name.
