@@ -70,7 +70,9 @@ internal sealed class PrintedDocumentReportProjector
             [
                 .. _diagnostics.Select(entry => GenerationReportProjector.Observe(entry.Diagnostic with { Lineage = null }, Producer(entry.Stage), purposes)),
                 .. verificationDiagnostics.Select(diagnostic =>
-                    GenerationReportProjector.Observe(diagnostic, Producer(GenerationReportStage.Verification), purposes))
+                    GenerationReportProjector.Observe(diagnostic, Producer(GenerationReportStage.Verification), purposes)),
+                .. _facts.Where(fact => !IsExplained(fact.Id.Value)).Select(fact =>
+                    GenerationReportProjector.Observe(Unexplained(fact), Producer(GenerationReportStage.Disposition), purposes))
             ],
             _input.Source ?? string.Empty,
             GenerationReportFormat.Printed(_input.Source is not null),
@@ -112,6 +114,16 @@ internal sealed class PrintedDocumentReportProjector
         declaration.Address.Length == link.Path.Length + 1 &&
         declaration.Address[^1] == link.Name &&
         declaration.Address.AsSpan()[..^1].SequenceEqual(link.Path.AsSpan());
+
+    static GenerationDiagnostic Unexplained(GenerationFact fact) => new()
+    {
+        Code = GenerationDiagnosticCodes.UnexplainedReportFact,
+        Severity = GenerationDiagnosticSeverity.Warning,
+        Outcome = GenerationDiagnosticOutcome.Unknown,
+        Message = $"Nothing says what happened to fact '{fact.Id.Value}': it has no link, no diagnostic with an outcome and is not listed as provenance only",
+        Subject = fact.Subject,
+        Facts = [fact.Id]
+    };
 
     PrintedDocumentReport Printed(GenerationReport report) => new()
     {
@@ -239,19 +251,11 @@ internal sealed class PrintedDocumentReportProjector
             return GenerationFactDisposition.Conflicted;
         }
 
-        if (_provenanceOnly.Contains(fact))
-        {
-            return GenerationFactDisposition.ProvenanceOnly;
-        }
-
-        // Without a verified document nothing shows whether the fact is represented, so that is reported as unresolved.
-        if (_projection is not null && !_links.Contains(fact))
-        {
-            Refuse(GenerationDiagnosticCodes.UnresolvedReportLink, "facts.disposition", fact);
-        }
-
-        return GenerationFactDisposition.Conflicted;
+        return _provenanceOnly.Contains(fact) ? GenerationFactDisposition.ProvenanceOnly : GenerationFactDisposition.Conflicted;
     }
+
+    bool IsExplained(string fact) =>
+        _links.Contains(fact) || _provenanceOnly.Contains(fact) || _outcomes[fact].Any(outcome => outcome is not null);
 
     void Refuse(string code, string member, string? fact = null) => _refusals.Add(GenerationReportValidator.Refusal(code, member, fact));
 }

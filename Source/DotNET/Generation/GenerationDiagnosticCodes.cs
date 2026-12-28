@@ -401,4 +401,7 @@ public static class GenerationDiagnosticCodes
 
     /// <summary>Mapping facts for one production state different mappings.</summary>
     public const string ConflictingProductionMapping = "GEN0111";
+
+    /// <summary>The report input does not say what happened to a fact.</summary>
+    public const string UnexplainedReportFact = "GEN0112";
 }

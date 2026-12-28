@@ -22,7 +22,6 @@ public class when_input_cannot_be_reported : given.a_printed_document
             ["links-to-two-declarations"] = WithLinks(EventLink, EventLink with { Kind = "command", Name = "PlaceOrder" }),
             ["link-and-provenance-only"] = Input with { ProvenanceOnly = [.. Input.Facts.Select(fact => fact.Id)] },
             ["unknown-provenance-only"] = Input with { ProvenanceOnly = [.. Input.ProvenanceOnly, unknown] },
-            ["fact-without-a-reason"] = Input with { ProvenanceOnly = [] },
             ["diagnostic-about-an-unknown-fact"] = WithDiagnostic(Loss with { Facts = [unknown] }),
             ["diagnostic-with-lineage"] = WithDiagnostic(Loss with { Lineage = lineage }),
             ["duplicate-fact"] = Input with { Facts = [.. Input.Facts, Input.Facts[0]] },
@@ -41,7 +40,6 @@ public class when_input_cannot_be_reported : given.a_printed_document
     [InlineData("links-to-two-declarations", GenerationDiagnosticCodes.DuplicateReportIdentity)]
     [InlineData("link-and-provenance-only", GenerationDiagnosticCodes.UnclassifiedReportValue)]
     [InlineData("unknown-provenance-only", GenerationDiagnosticCodes.UnresolvedReportLink)]
-    [InlineData("fact-without-a-reason", GenerationDiagnosticCodes.UnresolvedReportLink)]
     [InlineData("diagnostic-about-an-unknown-fact", GenerationDiagnosticCodes.UnresolvedReportLink)]
     [InlineData("diagnostic-with-lineage", GenerationDiagnosticCodes.UnclassifiedReportValue)]
     [InlineData("duplicate-fact", GenerationDiagnosticCodes.DuplicateReportIdentity)]

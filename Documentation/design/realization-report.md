@@ -328,8 +328,9 @@ Entries are unique by `id`. Declarations that share one meaning entry share the 
 | Named by a diagnostic with outcome `unsupported` | `notRepresented` |
 | Named by a diagnostic with outcome `conflict` or `unknown` | `unresolved` |
 | Listed as provenance only | `reportOnly` |
-| None of these, no verified document | `unresolved` |
-| None of these, verified document | The report is refused |
+| None of these | `unresolved`, and the reporter adds observation `GEN0112` |
+
+`GEN0112` names one fact that the input does not explain, whether or not the document is verified. The report is not refused, because the reader of the report often cannot fix the generator, and a refusal would tempt callers to list the fact as provenance only, which is false. A diagnostic without an outcome does not explain a fact.
 
 **Unknown syntax.** The host may load a newer Screenplay compiler than this package was built with. The reporter compares the compiler's own typed JSON with the coverage table, and lists every member and node kind the table lacks as omitted. This has limits:
 

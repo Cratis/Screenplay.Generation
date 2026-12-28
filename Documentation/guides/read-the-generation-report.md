@@ -64,11 +64,15 @@ var result = new PrintedDocumentReporter().Report(new PrintedDocumentReportInput
 });
 ```
 
-Every fact needs an explanation: a link to the declaration that represents it, a
+Explain every fact: with a link to the declaration that represents it, a
 diagnostic that names it and has an `Outcome`, or an entry in `ProvenanceOnly`.
-Otherwise a report for a verified document is refused. Kind, path and name must
-match the document exactly. Leave `Path` empty for a concept, type or policy at
-the top of the document.
+Several facts can link to one declaration. A fact you do not explain is
+`unresolved`, and the report names it in an observation with code `GEN0112`. Do
+not list a fact in `ProvenanceOnly` only to avoid that.
+
+A link that does not match the document refuses the report. Kind, path and name
+must match exactly. Leave `Path` empty for a concept, type or policy at the top
+of the document.
 
 Set `Source` to null when your generator printed nothing. If the text does not
 compile, or the canonical printer would print it differently, you still get a

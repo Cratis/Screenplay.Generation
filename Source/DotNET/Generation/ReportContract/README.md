@@ -24,6 +24,7 @@ The [`0.3` schema](0.3/generation-report.schema.json) and
 - A fact can have `omission`, the `id` of an omission without a `part`, instead
   of `meaning`. The schema does not enforce that only one of them is present.
 - `rules` is always empty.
+- Observation `GEN0112` names a fact that the caller did not explain.
 - The omission `application#uncheckedSyntax` means that the report could not
   look for syntax that is newer than this package.
 
