@@ -5,11 +5,11 @@ namespace Cratis.Screenplay.Generation;
 
 static class BackendScopeLowering
 {
-    public static ResolvedApplicationGraph Prepare(ResolvedApplicationGraph graph, LoweringSink sink)
+    public static ResolvedApplicationGraph Prepare(ResolvedApplicationGraph graph, LoweringSink? sink = null)
     {
         foreach (var scope in graph.BackendScopes)
         {
-            sink.Diagnostics.Add(BackendScopeFactResolver.Diagnostic(
+            sink?.Diagnostics.Add(BackendScopeFactResolver.Diagnostic(
                 scope,
                 GenerationDiagnosticCodes.BackendScopeNotSupported,
                 GenerationDiagnosticOutcome.Unsupported,
@@ -28,11 +28,9 @@ static class BackendScopeLowering
         }
 
         AddDependentOccurrences(graph, suppressed);
-        foreach (var artifact in graph.Artifacts.Where(artifact => suppressed.Contains(artifact.Key)))
+        if (sink is not null)
         {
-            var participants = collisions.Where(group => group.Any(candidate => candidate.Key == artifact.Key))
-                .SelectMany(group => group).DistinctBy(candidate => candidate.Key).ToArray();
-            Omit(artifact, participants.Length == 0 ? [artifact] : participants, graph, sink);
+            ReportOmissions(graph, suppressed, collisions, sink);
         }
 
         return graph with
@@ -40,6 +38,16 @@ static class BackendScopeLowering
             Artifacts = [.. graph.Artifacts.Where(artifact => !suppressed.Contains(artifact.Key))],
             Placements = [.. graph.Placements.Where(placement => !suppressed.Contains(placement.Artifact))]
         };
+    }
+
+    static void ReportOmissions(ResolvedApplicationGraph graph, HashSet<ArtifactKey> suppressed, ResolvedArtifact[][] collisions, LoweringSink sink)
+    {
+        foreach (var artifact in graph.Artifacts.Where(artifact => suppressed.Contains(artifact.Key)))
+        {
+            var participants = collisions.Where(group => group.Any(candidate => candidate.Key == artifact.Key))
+                .SelectMany(group => group).DistinctBy(candidate => candidate.Key).ToArray();
+            Omit(artifact, participants.Length == 0 ? [artifact] : participants, graph, sink);
+        }
     }
 
     static bool InvalidDeclaration(ResolvedBackendScope scope) =>
