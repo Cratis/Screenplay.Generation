@@ -28,10 +28,13 @@ internal static class SliceLowering
         return new(name, [], [.. root.Children.Values.Select(_ => _.Build(context))], Generated);
     }
 
-    public static IEnumerable<ArtifactDefinition> TypeReferenceOwners(IReadOnlyList<PlacedArtifact> artifacts, LoweringContext context) =>
+    public static IEnumerable<PlacedArtifact> ArtifactsInEmittedSlices(IReadOnlyList<PlacedArtifact> artifacts) =>
         artifacts.GroupBy(_ => (_.Placement.Module, Feature: Structural.SemanticKey("features", [.. FeaturesOf(_.Placement)]), _.Placement.Slice))
             .Where(group => KindProblem(group.Key.Slice, SliceKinds(group)) is null)
-            .SelectMany(group => group)
+            .SelectMany(group => group);
+
+    public static IEnumerable<ArtifactDefinition> TypeReferenceOwners(IReadOnlyList<PlacedArtifact> artifacts, LoweringContext context) =>
+        ArtifactsInEmittedSlices(artifacts)
             .Select(_ => _.Definition)
             .Where(_ => _.Key.Kind switch
             {

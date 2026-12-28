@@ -90,6 +90,19 @@ public class a_specification_fixture : a_lowering_fixture
 
     protected static ValueSpec[] EventValues() => [new("name", SpecificationValueKind.Text, "Bob")];
 
+    protected GenerationFact[] SourcedEventScenario() =>
+    [
+        .. Artifact(ArtifactKind.Command, "CheckAccount", "Register", GenerationSliceKind.StateChange, 6),
+        .. Scenario(
+            "Replay",
+            _event,
+            [
+                new(SpecificationStepPhase.Given, SpecificationStepKind.Event, _event, Values: EventValues(), EventSource: new() { Kind = SpecificationValueKind.Text, Scalar = "acct-1" }),
+                new(SpecificationStepPhase.When, SpecificationStepKind.Command, new() { Subject = SubjectOf("CheckAccount"), Kind = ArtifactKind.Command }),
+                new(SpecificationStepPhase.Then, SpecificationStepKind.Error, null, ErrorMessage: "Account already registered")
+            ])
+    ];
+
     static PropertyDefinition Field(string name, string type) => new() { Name = name, Type = new TypeReferenceDefinition { Name = type } };
 
     protected static IEnumerable<GenerationFact> Tweak<T>(IEnumerable<GenerationFact> facts, Func<T, T> change)

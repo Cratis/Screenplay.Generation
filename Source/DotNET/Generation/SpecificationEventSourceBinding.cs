@@ -9,11 +9,11 @@ namespace Cratis.Screenplay.Generation;
 /// <summary>
 /// Decides whether a specification event source can be represented exactly and bound by Screenplay.
 /// </summary>
-/// <param name="artifacts">The resolved artifacts keyed by their structural key.</param>
+/// <param name="emittedCommands">The commands lowering emits, keyed by their structural key.</param>
 /// <param name="relationships">The resolved relationships.</param>
 /// <param name="emittedConcepts">The representations of the concepts lowering emits, keyed by concept subject.</param>
 internal sealed partial class SpecificationEventSourceBinding(
-    IReadOnlyDictionary<string, ResolvedArtifact> artifacts,
+    IReadOnlyDictionary<string, ArtifactDefinition> emittedCommands,
     IReadOnlyList<ResolvedRelationship> relationships,
     IReadOnlyDictionary<string, ConceptRepresentationDefinition> emittedConcepts)
 {
@@ -101,6 +101,17 @@ internal sealed partial class SpecificationEventSourceBinding(
         _ => null
     };
 
+    static (bool Known, TypeReferenceDefinition? Type) IdentifierType(ArtifactDefinition command)
+    {
+        var identifiers = command.Properties.Where(_ => _.IsIdentifier).ToArray();
+        return identifiers switch
+        {
+            [] => (true, null),
+            [{ Type: { IsCollection: false, IsOptional: false } type }] => (true, type),
+            _ => default
+        };
+    }
+
     bool Accepts(TypeReferenceDefinition type, SpecificationEventSource source) =>
         Primitive(type) is { } primitive && Accepts(primitive, source);
 
@@ -119,7 +130,8 @@ internal sealed partial class SpecificationEventSourceBinding(
     };
 
     TypeReferenceDefinition?[] CommandTypes(ArtifactKey command) =>
-        IdentifierType(command.Subject, command.Scope) is { Known: true, Type: { } type } ? [type] : [];
+        FindCommand(command.Subject, command.Scope) is { } definition &&
+        IdentifierType(definition) is { Known: true, Type: { } type } ? [type] : [];
 
     // The identity types of the commands whose emitted productions include the event, as the binder collects them:
     // commands without an identifier add no type, and the event is typed only when the others agree on exactly one.
@@ -132,15 +144,9 @@ internal sealed partial class SpecificationEventSourceBinding(
         }
 
         var types = new List<TypeReferenceDefinition>();
-        foreach (var source in produces.GroupBy(_ => (_.Key.Source, _.Key.SourceScope)))
+        foreach (var command in CommandsProducing(eventKey, produces))
         {
-            var emitted = EmittedProductions.Of(source.Select(_ => _.Definitions[0]));
-            if (!emitted.Any(_ => _.Key.Target == eventKey.Subject && _.Key.TargetScope == eventKey.Scope))
-            {
-                continue;
-            }
-
-            if (IdentifierType(source.Key.Source, source.Key.SourceScope) is not { Known: true } identifier)
+            if (IdentifierType(command) is not { Known: true } identifier)
             {
                 return [];
             }
@@ -154,20 +160,13 @@ internal sealed partial class SpecificationEventSourceBinding(
         return [.. types.Distinct()];
     }
 
-    (bool Known, TypeReferenceDefinition? Type)? IdentifierType(SubjectId subject, BackendScopeKey? scope)
-    {
-        var key = new ArtifactKey { Subject = subject, Kind = ArtifactKind.Command, Scope = scope };
-        if (!artifacts.TryGetValue(Structural.ArtifactKey(key), out var artifact) || artifact.IsConflicted)
-        {
-            return null;
-        }
+    IEnumerable<ArtifactDefinition> CommandsProducing(ArtifactKey eventKey, ResolvedRelationship[] produces) =>
+        produces.GroupBy(_ => (_.Key.Source, _.Key.SourceScope))
+            .Where(source => EmittedProductions.Of(source.Select(_ => _.Definitions[0]))
+                .Any(_ => _.Key.Target == eventKey.Subject && _.Key.TargetScope == eventKey.Scope))
+            .Select(source => FindCommand(source.Key.Source, source.Key.SourceScope))
+            .OfType<ArtifactDefinition>();
 
-        var identifiers = artifact.Variants.Single().Definition.Properties.Where(_ => _.IsIdentifier).ToArray();
-        return identifiers switch
-        {
-            [] => (true, null),
-            [{ Type: { IsCollection: false, IsOptional: false } type }] => (true, type),
-            _ => null
-        };
-    }
+    ArtifactDefinition? FindCommand(SubjectId subject, BackendScopeKey? scope) =>
+        emittedCommands.GetValueOrDefault(Structural.ArtifactKey(new() { Subject = subject, Kind = ArtifactKind.Command, Scope = scope }));
 }

@@ -303,7 +303,44 @@ An omission entry is `{declaration, id, kind, part?}`:
 - `part` is a fixed member name from the coverage table, such as `authorize` or `produces.mappings`, without an index. It is absent when the whole declaration is omitted.
 - `id` is `declaration`, followed by `#<part>` when there is a part.
 
-Entries are unique by `id`. Declarations that share one meaning entry share the union of their omissions. Text that is present but empty counts as stated. An omission records presence, not content, and never has a disposition or a link to a fact.
+Entries are unique by `id`. Declarations that share one meaning entry share the union of their omissions. Text that is present but empty counts as stated. An omission records presence, not content, and never has a disposition or a link to a fact. In a [report for a printed document](#reports-for-printed-documents) a fact can link to an omission.
+
+### Reports for printed documents
+
+`PrintedDocumentReporter` reports on a `.play` document that another generator printed. The caller passes the document, the adapter, its admitted facts, its diagnostics and links from facts to declarations. The report has its own .NET type, `PrintedDocumentReport`, and schema `0.5`. It differs from `0.4` in these ways:
+
+- `linkBasis` is required and always `callerStated`: the caller vouches for the links. The reporter only checks that each target exists exactly once.
+- `fingerprints.generatedSource` is absent when the generator printed no document. Empty text is a document.
+- A fact can have `omission` instead of `meaning`, when the declaration that represents it is omitted as a whole. A `0.4` report never has it, and the writer refuses it there.
+- `rules` is always empty, and every fact is direct, because no derivation rule runs.
+- The one adapter is `admitted` and executed, but not probed. That it is admitted is the caller's statement.
+
+**Verification.** The document is verified when it compiles and the canonical printer prints back the same text. Otherwise the report has no `meaning`, `omissions` or `semantic` fingerprint. When there is a document, an observation from stage `verification` gives the reason. When there is none, only the absent `generatedSource` shows it.
+
+**Links.** A link names the kind, the containers and the name of a declaration. The match is exact. A target that is missing, or that several declarations match, refuses the report, even when those declarations share one meaning entry. So does an omitted declaration whose omission `id` another declaration shares, because ids are normalized and names are not. Without a verified document the links are not resolved.
+
+**Dispositions.** The first row that applies decides:
+
+| Fact | Disposition |
+| --- | --- |
+| Linked, verified document | `represented`, also when a diagnostic names a loss |
+| Linked, no verified document | `unresolved` |
+| Named by a diagnostic with outcome `unsupported` | `notRepresented` |
+| Named by a diagnostic with outcome `conflict` or `unknown` | `unresolved` |
+| Listed as provenance only | `reportOnly` |
+| None of these | `unresolved`, and the reporter adds observation `GEN0112` |
+
+`GEN0112` names one fact that the input does not explain, whether or not the document is verified. The report is not refused, because the reader of the report often cannot fix the generator, and a refusal would tempt callers to list the fact as provenance only, which is false. A diagnostic without an outcome does not explain a fact.
+
+**Unknown syntax.** The host may load a newer Screenplay compiler than this package was built with. The reporter compares the compiler's own typed JSON with the coverage table, and lists every member and node kind the table lacks as omitted. This has limits:
+
+- The typed JSON leaves out locations, formatting and computed members, so new ones are not found.
+- An unknown flag is listed also when it is false, because its default is unknown. A null or empty unknown member is not listed.
+- A new value of a known enum or text member is not found.
+- Members below an omitted member are not listed, because the omission already covers them.
+- When the typed JSON refuses the tree, for example because it is nested too deeply, or has another shape than the tree, nothing is compared. The report then has the single entry `application#uncheckedSyntax`. The omissions of known syntax are still listed.
+
+`GenerateReport` does not make this comparison, so its bytes do not change.
 
 ## Canonical serialization
 
@@ -409,11 +446,11 @@ The recommended policy has these parts:
 - **Major (breaking) changes.** These include removing or renaming a member, changing a member's type or meaning, making an optional member required, removing an enum value, reclassifying an existing value, changing a sort key, the encoding, or how an identity or `id` is derived, and changing which entries a section contains. Wire enum values are camel-cased C# enum member names, so renaming an enum member is a breaking wire change.
 - **Preview changes.** While the major version is 0, a minor version may break the shape. A reader of `0.x` accepts only the exact versions it knows. `0.3` adds the optional fact member `meaning`, which is an input to the realization fingerprint, so that fingerprint is `version` 2 (prefix `cratis.screenplay.generation.realization/2`). The semantic and generated-source fingerprints stay at `version` 1 with unchanged values. The content suffix on colliding meaning ids is additive, because every id that `0.2` could emit is unchanged. `0.4` adds the `omissions` collection. No fingerprint input, algorithm or version changes, but report bytes and their digests differ from `0.3` for the same input, and the `0.3` JSON Schema rejects a `0.4` report. A stored `0.3` report digest cannot be compared with a `0.4` one.
 - **Readers.** A reader rejects an unknown `schema` or an unknown major version. For `1.x` and later it accepts a higher minor version of a known major, ignores unknown members, and keeps unknown members when it re-emits an envelope (the CLI keeps unknown fragments). Every enum is open on read: an unknown value is kept as an opaque string and treated as `uncertain` or `unresolved` for decisions, never as `represented` or as a confirmed `eventModelGap`.
-- **Writers.** A Generation release writes exactly one schema version. It never emits `unknown` for a dimension. It refuses instead.
+- **Writers.** A Generation release writes exactly one schema version for each kind of report: `0.4` for a document it generated and `0.5` for a document another generator printed. The rule was one version for the whole release. It changed because a printed document needs members that a generated one never has, and giving both `0.5` would change the bytes of every existing report for nothing. A release never writes the same report in two versions. It never emits `unknown` for a dimension. It refuses instead.
 - **Deprecation.** A deprecated member is still written, and documented as deprecated, until the next major version. Removing it is a major change.
 - **Fingerprints.** Changing the input or algorithm of one fingerprint bumps that fingerprint's `version` and no other fingerprint's. Fingerprint values are part of the canonical bytes, so the change also needs a schema minor bump. That follows from the byte rule above, and the fingerprint object keeps its shape. It is never a major bump. A reader comparing across the change sees different versions and treats the values as incomparable.
 - **Package SemVer.** A schema major version ships only in a breaking package release, labelled `breaking-change` while the package is at 0.x. A schema minor version ships in a package minor release. A patch release must not change canonical bytes for the same input, except to fix a documented defect that the release notes call out or to follow the Screenplay package update rule under Published contract. This guarantee has no exemption for producer metadata, because package versions are not in the canonical bytes.
-- **Published contract.** This page, the [JSON Schema](../../Source/DotNET/Generation/ReportContract/0.4/generation-report.schema.json) and the [pinned conformance vectors](../../Source/DotNET/Generation/ReportContract/0.4/vectors) together form the `0.4` contract. The `0.3` directory stays unchanged for `0.3` reports. CI runs the vectors and fails when none load. A pinned vector may be regenerated in place without a new schema version only when a Screenplay package update changes the `.play` text and nothing else. Only `source.play`, the `generatedSource` fingerprint, the report digest and the producer-independent bytes containing those values may change, and the commit must say why. Any other byte change to a released directory requires a new schema version and a new directory in its own commit.
+- **Published contract.** This page, the [JSON Schema](../../Source/DotNET/Generation/ReportContract/0.4/generation-report.schema.json) and the [pinned conformance vectors](../../Source/DotNET/Generation/ReportContract/0.4/vectors) together form the `0.4` contract. The [`0.5` directory](../../Source/DotNET/Generation/ReportContract/0.5) holds the schema and vectors of reports for printed documents. The `0.3` directory stays unchanged for `0.3` reports. CI runs the vectors and fails when none load. A pinned vector may be regenerated in place without a new schema version only when a Screenplay package update changes the `.play` text and nothing else. Only `source.play`, the `generatedSource` fingerprint, the report digest and the producer-independent bytes containing those values may change, and the commit must say why. Any other byte change to a released directory requires a new schema version and a new directory in its own commit.
 
 Rejected alternatives:
 
@@ -421,7 +458,7 @@ Rejected alternatives:
 - No schema version, relying on the package version. This couples the report to unrelated releases and fails outside .NET.
 - A `$schema` URI as the version. It needs hosted schemas, and it can still be added later as an additive member.
 - A schema-declared member order instead of RFC 8785. This needs a custom writer for each type, and external parties cannot verify it with standard tools.
-- Writing several schema versions from one release. This multiplies the test surface for no current consumer.
+- Writing the same report in several schema versions from one release. This multiplies the test surface for no current consumer.
 - Closed enums that fail on unknown values. Every added value would then become a breaking change.
 
 ## Before 1.0
@@ -496,11 +533,13 @@ Decisions 1 to 11 were decided 2026-12-20 by the owner's delegate, L0.
 
 ### Omissions (issue #200)
 
-13. **Schema version.** Omissions are published as `0.4` rather than only on the .NET result, so a saved report shows what `meaning` lacks. A report for a document printed elsewhere gets its own minor version when it is implemented.
-14. **A report without `generatedSource`.** Such a report, which is not implemented, gets a separate public type, so `GeneratedSource` on the current types stays non-nullable.
+13. **Schema version.** Omissions are published as `0.4` rather than only on the .NET result, so a saved report shows what `meaning` lacks. A report for a document another generator printed has its own minor version, `0.5`.
+14. **A report without `generatedSource`.** Such a report has a separate public type, `PrintedDocumentReport`, so `GeneratedSource` on the current types stays non-nullable.
 15. **Omissions and fingerprints.** `omissions` is covered only by `reportBytes`, so `semantic`, `realization` and `generatedSource` stay equal to their `0.3` values. A content digest per omission was rejected because it would tie the contract to the compiler's syntax serialization.
 16. **Validation rules.** `meaning` keeps `{property, predicate, message?}` for a named rule with a path operand and default severity. Every other form is listed as omitted.
 17. **What counts as an omission.** Syntax is represented, omitted or excluded, as described under [Omissions](#omissions). Listing excluded syntax would put an entry on nearly every report and hide the real ones.
+
+18. **Printed documents.** The caller states the links, and `linkBasis` says so, because Generation did not lower the facts and cannot know them. Matching by name alone was rejected: it would present a guess as a fact.
 
 #### Reader check
 

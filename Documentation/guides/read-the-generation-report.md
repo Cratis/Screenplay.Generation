@@ -37,6 +37,40 @@ Check `Definition.IsSuccess` separately: a report can be available even if the
 generated document failed verification. In that case it has no `meaning` or
 `fingerprints.semantic`.
 
+## Report on a document you printed yourself
+
+If your own generator prints the `.play` file, use `PrintedDocumentReporter`.
+Pass the exact text, your adapter, the facts it read and your diagnostics. Admit
+the facts first: the report states that they are admitted.
+
+Links say which declaration in the document represents a fact. A link has the id
+of the fact, the kind of the declaration as the report writes it, such as
+`event`, the names of its module, features and slice as `Path`, and its name.
+
+Explain every fact: with a link to the declaration that represents it, a
+diagnostic that names it and has an `Outcome`, or an entry in `ProvenanceOnly`.
+Several facts can link to one declaration. A fact you do not explain is
+`unresolved`, and the report names it in an observation with code `GEN0112`. Do
+not list a fact in `ProvenanceOnly` only to avoid that.
+
+A link that does not match the document refuses the report. Kind, path and name
+must match exactly. Leave `Path` empty for a concept, type or policy at the top
+of the document.
+
+Set `Source` to null when your generator printed nothing. If the text does not
+compile, or the canonical printer would print it differently, you still get a
+report, but without `meaning`, and linked facts are `unresolved`.
+
+These reports use schema `0.5`. Their `linkBasis` is `callerStated`, because the
+links are your statement. A fact whose declaration `meaning` does not carry, such
+as a policy, has `omission` instead of `meaning`. If `omissions` has
+`application#uncheckedSyntax`, the reporter could not look for syntax newer than
+the Generation package, so the list may be incomplete.
+
+If the evidence has line numbers but no file, set `SourceContext` on each
+`DotNetProjectCompilation`, using `DotNetSourcePaths.Create`. `SourceRoot` alone
+does not put file paths in the report.
+
 ## Trace a fact
 
 In the [example report](#example-report), the fact `event:AccountOpened` has
@@ -55,7 +89,7 @@ also carry `lineage.inputs` in addition to its direct `facts` references.
 | `represented` | Generation lowered the fact in whole or in part. Check linked observations for any loss. |
 | `reportOnly` | Generation kept the fact as provenance rather than lowering it. |
 | `notRepresented` | Generation omitted the fact and produced a diagnostic. |
-| `unresolved` | A conflict prevented Generation from resolving the fact. |
+| `unresolved` | A conflict prevented Generation from resolving the fact. For a [printed document](#report-on-a-document-you-printed-yourself) it can also mean that nothing explains the fact, or that the document is not verified. |
 
 ## Find what the meaning leaves out
 
@@ -71,10 +105,14 @@ authorization is listed as
 An entry without `part` means the whole declaration is missing from `meaning`.
 `declaration` is the meaning ID when the declaration has a meaning entry.
 
+An omitted declaration is still in the `.play` file. A projection, for example,
+is printed in full, but `meaning` has no entry for it.
+
 An omission is not the same as `notRepresented`. A disposition says whether a
 source fact reached the `.play` file. An omission says that something in the
-`.play` file is not described by `meaning`, and it links to no fact. It records
-presence, not content: changing one policy into another does not change the list.
+`.play` file is not described by `meaning`, and in a `0.4` report no fact links to
+it. It records presence, not content: changing one policy into another does not
+change the list.
 
 ## Compare two runs
 
@@ -98,9 +136,13 @@ No fingerprint inside the report covers `omissions`; `ReportBytes` does.
 
 For a person reading the report, look up `result.Presentation` entries by
 `ObservationId` and show their `Message` alongside the corresponding observation.
-An observation can have more than one message. Use the observation's structured
-fields for links and classification rather than parsing the message. The messages
-are not canonical and may contain host paths. Review or redact them before sharing.
+An observation is a group, not one diagnostic: diagnostics that differ only in
+their message share one observation, which then has several messages. The messages
+are only in `Presentation`, so storing the canonical bytes alone loses them.
+
+Use the observation's structured fields for links and classification rather than
+parsing the message. The messages are not canonical and may contain host paths.
+Review or redact them before sharing.
 
 ## Store the report
 
@@ -113,7 +155,8 @@ from `result.Producer` separately if you need them.
 ## Check the preview contract
 
 Schema `0.x` is a preview. A minor version may change the shape, so a reader
-should accept only exact `0.x` versions it knows. This guide covers `0.4`; the
+should accept only exact `0.x` versions it knows. This guide covers `0.4`, and
+`0.5` for [printed documents](#report-on-a-document-you-printed-yourself); the
 `v0.46.1` release emits `0.3`. The `0.3` JSON Schema rejects a `0.4` report.
 
 Use the [0.4 JSON Schema](https://github.com/Cratis/Screenplay.Generation/blob/main/Source/DotNET/Generation/ReportContract/0.4/generation-report.schema.json)
