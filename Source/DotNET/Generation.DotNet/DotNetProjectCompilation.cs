@@ -28,6 +28,10 @@ public sealed record DotNetProjectCompilation
     /// <summary>
     /// Gets the repository or workspace root used to create relative source paths.
     /// </summary>
+    /// <remarks>
+    /// The root alone gives evidence line numbers, but a generation report then leaves out the file.
+    /// Set <see cref="SourceContext"/> to include file paths in reports.
+    /// </remarks>
     public string? SourceRoot { get; init; }
 
     /// <summary>

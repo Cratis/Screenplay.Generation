@@ -67,6 +67,10 @@ as a policy, has `omission` instead of `meaning`. If `omissions` has
 `application#uncheckedSyntax`, the reporter could not look for syntax newer than
 the Generation package, so the list may be incomplete.
 
+If the evidence has line numbers but no file, set `SourceContext` on each
+`DotNetProjectCompilation`, using `DotNetSourcePaths.Create`. `SourceRoot` alone
+does not put file paths in the report.
+
 ## Trace a fact
 
 In the [example report](#example-report), the fact `event:AccountOpened` has
@@ -101,10 +105,14 @@ authorization is listed as
 An entry without `part` means the whole declaration is missing from `meaning`.
 `declaration` is the meaning ID when the declaration has a meaning entry.
 
+An omitted declaration is still in the `.play` file. A projection, for example,
+is printed in full, but `meaning` has no entry for it.
+
 An omission is not the same as `notRepresented`. A disposition says whether a
 source fact reached the `.play` file. An omission says that something in the
-`.play` file is not described by `meaning`, and in a `0.4` report no fact links to it. It records
-presence, not content: changing one policy into another does not change the list.
+`.play` file is not described by `meaning`, and in a `0.4` report no fact links to
+it. It records presence, not content: changing one policy into another does not
+change the list.
 
 ## Compare two runs
 
@@ -128,9 +136,13 @@ No fingerprint inside the report covers `omissions`; `ReportBytes` does.
 
 For a person reading the report, look up `result.Presentation` entries by
 `ObservationId` and show their `Message` alongside the corresponding observation.
-An observation can have more than one message. Use the observation's structured
-fields for links and classification rather than parsing the message. The messages
-are not canonical and may contain host paths. Review or redact them before sharing.
+An observation is a group, not one diagnostic: diagnostics that differ only in
+their message share one observation, which then has several messages. The messages
+are only in `Presentation`, so storing the canonical bytes alone loses them.
+
+Use the observation's structured fields for links and classification rather than
+parsing the message. The messages are not canonical and may contain host paths.
+Review or redact them before sharing.
 
 ## Store the report
 

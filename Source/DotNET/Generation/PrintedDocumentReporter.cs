@@ -12,6 +12,8 @@ namespace Cratis.Screenplay.Generation;
 /// <remarks>
 /// The document counts as verified when it compiles and the canonical printer prints it back identically. Only then does
 /// the report say what the document means and which declarations represent the facts.
+/// Evidence names a file only when its source range has a <see cref="SourceRange.FileIdentity"/>. A .NET host gets that by
+/// setting the source context of each project; a source root alone gives line numbers without a file.
 /// </remarks>
 public sealed class PrintedDocumentReporter
 {
