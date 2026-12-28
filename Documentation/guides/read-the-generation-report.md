@@ -37,6 +37,49 @@ Check `Definition.IsSuccess` separately: a report can be available even if the
 generated document failed verification. In that case it has no `meaning` or
 `fingerprints.semantic`.
 
+## Report on a document you printed yourself
+
+If your own generator prints the `.play` file, use `PrintedDocumentReporter`.
+Pass the exact text, your adapter, the facts it read and your diagnostics. Admit
+the facts first: the report states that they are admitted.
+
+```csharp
+var result = new PrintedDocumentReporter().Report(new PrintedDocumentReportInput
+{
+    Source = playText,
+    Adapter = adapterDescriptor,
+    Facts = facts,
+    Diagnostics = [new() { Stage = GenerationReportStage.Lowering, Diagnostic = diagnostic }],
+    Links =
+    [
+        new()
+        {
+            Fact = new FactId { Value = "event:OrderPlaced" },
+            Kind = "event",
+            Path = ["Sales", "Orders", "Place"],
+            Name = "OrderPlaced"
+        }
+    ],
+    ProvenanceOnly = [new FactId { Value = "placement:OrderPlaced" }]
+});
+```
+
+Every fact needs an explanation: a link to the declaration that represents it, a
+diagnostic that names it and has an `Outcome`, or an entry in `ProvenanceOnly`.
+Otherwise a report for a verified document is refused. Kind, path and name must
+match the document exactly. Leave `Path` empty for a concept, type or policy at
+the top of the document.
+
+Set `Source` to null when your generator printed nothing. If the text does not
+compile, or the canonical printer would print it differently, you still get a
+report, but without `meaning`, and linked facts are `unresolved`.
+
+These reports use schema `0.5`. Their `linkBasis` is `callerStated`, because the
+links are your statement. A fact whose declaration `meaning` does not carry, such
+as a policy, has `omission` instead of `meaning`. If `omissions` has
+`application#uncheckedSyntax`, the reporter could not look for syntax newer than
+the Generation package, so the list may be incomplete.
+
 ## Trace a fact
 
 In the [example report](#example-report), the fact `event:AccountOpened` has
@@ -73,7 +116,7 @@ An entry without `part` means the whole declaration is missing from `meaning`.
 
 An omission is not the same as `notRepresented`. A disposition says whether a
 source fact reached the `.play` file. An omission says that something in the
-`.play` file is not described by `meaning`, and it links to no fact. It records
+`.play` file is not described by `meaning`, and in a `0.4` report no fact links to it. It records
 presence, not content: changing one policy into another does not change the list.
 
 ## Compare two runs
@@ -113,7 +156,8 @@ from `result.Producer` separately if you need them.
 ## Check the preview contract
 
 Schema `0.x` is a preview. A minor version may change the shape, so a reader
-should accept only exact `0.x` versions it knows. This guide covers `0.4`; the
+should accept only exact `0.x` versions it knows. This guide covers `0.4`, and
+`0.5` for [printed documents](#report-on-a-document-you-printed-yourself); the
 `v0.46.1` release emits `0.3`. The `0.3` JSON Schema rejects a `0.4` report.
 
 Use the [0.4 JSON Schema](https://github.com/Cratis/Screenplay.Generation/blob/main/Source/DotNET/Generation/ReportContract/0.4/generation-report.schema.json)
