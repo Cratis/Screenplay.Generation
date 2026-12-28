@@ -1,0 +1,23 @@
+domain Sales
+
+concept OrderId : Uuid
+
+policy Managers
+  require role "Manager"
+
+module Sales
+
+  feature Orders
+
+    slice StateChange Place
+
+      command PlaceOrder
+        orderId OrderId identifier
+        produces OrderPlaced
+          orderId = orderId
+
+      event OrderPlaced
+        orderId OrderId
+
+
+
