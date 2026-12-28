@@ -43,26 +43,9 @@ If your own generator prints the `.play` file, use `PrintedDocumentReporter`.
 Pass the exact text, your adapter, the facts it read and your diagnostics. Admit
 the facts first: the report states that they are admitted.
 
-```csharp
-var result = new PrintedDocumentReporter().Report(new PrintedDocumentReportInput
-{
-    Source = playText,
-    Adapter = adapterDescriptor,
-    Facts = facts,
-    Diagnostics = [new() { Stage = GenerationReportStage.Lowering, Diagnostic = diagnostic }],
-    Links =
-    [
-        new()
-        {
-            Fact = new FactId { Value = "event:OrderPlaced" },
-            Kind = "event",
-            Path = ["Sales", "Orders", "Place"],
-            Name = "OrderPlaced"
-        }
-    ],
-    ProvenanceOnly = [new FactId { Value = "placement:OrderPlaced" }]
-});
-```
+Links say which declaration in the document represents a fact. A link has the id
+of the fact, the kind of the declaration as the report writes it, such as
+`event`, the names of its module, features and slice as `Path`, and its name.
 
 Explain every fact: with a link to the declaration that represents it, a
 diagnostic that names it and has an `Outcome`, or an entry in `ProvenanceOnly`.
@@ -102,7 +85,7 @@ also carry `lineage.inputs` in addition to its direct `facts` references.
 | `represented` | Generation lowered the fact in whole or in part. Check linked observations for any loss. |
 | `reportOnly` | Generation kept the fact as provenance rather than lowering it. |
 | `notRepresented` | Generation omitted the fact and produced a diagnostic. |
-| `unresolved` | A conflict prevented Generation from resolving the fact. |
+| `unresolved` | A conflict prevented Generation from resolving the fact. For a [printed document](#report-on-a-document-you-printed-yourself) it can also mean that nothing explains the fact, or that the document is not verified. |
 
 ## Find what the meaning leaves out
 

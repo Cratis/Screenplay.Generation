@@ -315,9 +315,9 @@ Entries are unique by `id`. Declarations that share one meaning entry share the 
 - `rules` is always empty, and every fact is direct, because no derivation rule runs.
 - The one adapter is `admitted` and executed, but not probed. That it is admitted is the caller's statement.
 
-**Verification.** The document is verified when it compiles and the canonical printer prints back the same text. Otherwise the report has the reason as an observation, and has no `meaning`, `omissions` or `semantic` fingerprint.
+**Verification.** The document is verified when it compiles and the canonical printer prints back the same text. Otherwise the report has no `meaning`, `omissions` or `semantic` fingerprint. When there is a document, an observation from stage `verification` gives the reason. When there is none, only the absent `generatedSource` shows it.
 
-**Links.** A link names the kind, the containers and the name of a declaration. The match is exact. A target that is missing, or that several declarations match, refuses the report, even when those declarations share one meaning entry. Without a verified document the links are not resolved.
+**Links.** A link names the kind, the containers and the name of a declaration. The match is exact. A target that is missing, or that several declarations match, refuses the report, even when those declarations share one meaning entry. So does an omitted declaration whose omission `id` another declaration shares, because ids are normalized and names are not. Without a verified document the links are not resolved.
 
 **Dispositions.** The first row that applies decides:
 
@@ -335,6 +335,7 @@ Entries are unique by `id`. Declarations that share one meaning entry share the 
 **Unknown syntax.** The host may load a newer Screenplay compiler than this package was built with. The reporter compares the compiler's own typed JSON with the coverage table, and lists every member and node kind the table lacks as omitted. This has limits:
 
 - The typed JSON leaves out locations, formatting and computed members, so new ones are not found.
+- An unknown flag is listed also when it is false, because its default is unknown. A null or empty unknown member is not listed.
 - A new value of a known enum or text member is not found.
 - Members below an omitted member are not listed, because the omission already covers them.
 - When the typed JSON refuses the tree, for example because it is nested too deeply, or has another shape than the tree, nothing is compared. The report then has the single entry `application#uncheckedSyntax`. The omissions of known syntax are still listed.

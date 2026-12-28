@@ -30,10 +30,12 @@ sealed record ScreenplayVerification(ApplicationSyntax? Application, ImmutableAr
     public static ScreenplayVerification Verify(string source, IScreenplayPrinter printer, IScreenplayCompiler compiler)
     {
         var result = compiler.Compile(source);
-        var diagnostics = CompilationDiagnostics(result);
+
+        // The compiler owns its list and may change it while the document is printed again, so it is read first.
+        List<GenerationDiagnostic> diagnostics = [.. CompilationDiagnostics(result)];
         if (result.Success && printer.Print(result.Value!) != source)
         {
-            diagnostics = diagnostics.Append(new GenerationDiagnostic
+            diagnostics.Add(new GenerationDiagnostic
             {
                 Code = GenerationDiagnosticCodes.UnstableRoundTrip,
                 Severity = GenerationDiagnosticSeverity.Error,

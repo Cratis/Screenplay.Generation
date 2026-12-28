@@ -15,6 +15,7 @@ public class when_the_compiler_has_unknown_syntax : given.a_printed_document
         {
             ["declaration-member"] = Lacking(typeof(EventSyntax), nameof(EventSyntax.Properties)),
             ["nested-member"] = Lacking(typeof(PropertySyntax), nameof(PropertySyntax.Type)),
+            ["false-flag"] = Lacking(typeof(PropertySyntax), nameof(PropertySyntax.IsIdentifier)),
             ["node-kind"] = Lacking(typeof(PropertySyntax)),
             ["container-member"] = Lacking(typeof(SliceSyntax), nameof(SliceSyntax.Events)),
             ["application-member"] = Lacking(typeof(ApplicationSyntax), nameof(ApplicationSyntax.Domain))
@@ -25,6 +26,7 @@ public class when_the_compiler_has_unknown_syntax : given.a_printed_document
     [Theory]
     [InlineData("declaration-member", "event:Sales.Orders.Place.OrderPlaced#properties")]
     [InlineData("nested-member", "event:Sales.Orders.Place.OrderPlaced#properties.type")]
+    [InlineData("false-flag", "event:Sales.Orders.Place.OrderPlaced#properties.isIdentifier")]
     [InlineData("node-kind", "event:Sales.Orders.Place.OrderPlaced#properties")]
     [InlineData("container-member", "slice:Sales.Orders.Place#events")]
     [InlineData("application-member", "application#domain")]

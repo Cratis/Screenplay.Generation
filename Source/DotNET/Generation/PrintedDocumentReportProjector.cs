@@ -110,6 +110,10 @@ internal sealed class PrintedDocumentReportProjector
     static bool IsSameTarget(PrintedDeclarationLink left, PrintedDeclarationLink right) =>
         left.Kind == right.Kind && left.Name == right.Name && left.Path.AsSpan().SequenceEqual(right.Path.AsSpan());
 
+    // Omission ids are normalized, so declarations with different exact names can share one.
+    static bool SharesOmission(GenerationReportDeclaration target, GenerationReportProjection projection) =>
+        target.IsOmitted && projection.Declarations.Count(declaration => declaration.IsOmitted && declaration.Id == target.Id) > 1;
+
     static bool IsAt(GenerationReportDeclaration declaration, PrintedDeclarationLink link) =>
         declaration.Address.Length == link.Path.Length + 1 &&
         declaration.Address[^1] == link.Name &&
@@ -222,7 +226,7 @@ internal sealed class PrintedDocumentReportProjector
         GenerationReportDeclaration[] targets = [.. atAddress.Where(declaration => declaration.Kind == link.Kind)];
         switch (targets.Length)
         {
-            case 1:
+            case 1 when !SharesOmission(targets[0], projection):
                 return targets[0];
             case 0:
                 Refuse(GenerationDiagnosticCodes.UnresolvedReportLink, atAddress.Length == 0 ? "links" : "links.kind", link.Fact.Value);

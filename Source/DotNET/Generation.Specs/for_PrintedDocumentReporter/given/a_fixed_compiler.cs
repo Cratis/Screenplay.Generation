@@ -1,6 +1,7 @@
 // Copyright (c) Cratis. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using Cratis.Screenplay.Diagnostics;
 using Cratis.Screenplay.Printing;
 using Cratis.Screenplay.Syntax;
 using Cratis.Screenplay.Syntax.Captures;
@@ -14,11 +15,16 @@ namespace Cratis.Screenplay.Generation.for_PrintedDocumentReporter.given;
 /// </summary>
 /// <param name="fixedApplication">The application.</param>
 /// <param name="fixedSource">The text of the application.</param>
-sealed class a_fixed_compiler(ApplicationSyntax fixedApplication, string fixedSource) : IScreenplayCompiler, IScreenplayPrinter
+/// <param name="diagnostics">The diagnostics of the compiler, which it clears when the application is printed.</param>
+sealed class a_fixed_compiler(ApplicationSyntax fixedApplication, string fixedSource, List<Diagnostic>? diagnostics = null) : IScreenplayCompiler, IScreenplayPrinter
 {
-    public CompilationResult<ApplicationSyntax> Compile(string source) => new(fixedApplication, []);
+    public CompilationResult<ApplicationSyntax> Compile(string source) => new(fixedApplication, diagnostics ?? []);
 
-    public string Print(ApplicationSyntax application) => fixedSource;
+    public string Print(ApplicationSyntax application)
+    {
+        diagnostics?.Clear();
+        return fixedSource;
+    }
 
     public CompilationResult<TApplication> Compile<TApplication>(string source, IApplicationSyntaxVisitor<TApplication> visitor) => throw new NotSupportedException();
 

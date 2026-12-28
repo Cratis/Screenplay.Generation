@@ -78,9 +78,10 @@ internal sealed class GenerationReportUnknownSyntax
     // The discriminator is named "kind", so the compiler writes a member with that name as "syntaxKind".
     static string JsonName(GenerationReportSyntaxMember member) => member.Name == "Kind" ? "syntaxKind" : member.Part;
 
+    // False counts, because the default of an unknown flag is unknown too.
     static bool IsStated(JsonElement value) => value.ValueKind switch
     {
-        JsonValueKind.Null or JsonValueKind.False => false,
+        JsonValueKind.Null => false,
         JsonValueKind.Array => value.GetArrayLength() > 0,
         _ => true
     };
