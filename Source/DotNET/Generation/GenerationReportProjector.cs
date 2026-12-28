@@ -19,7 +19,7 @@ static class GenerationReportProjector
     const string SourceAlgorithm = "play-utf8-sha256";
     const string RealizationPrefix = "cratis.screenplay.generation.realization/2\n";
 
-    static readonly GenerationReportProducer _producer = new()
+    public static GenerationReportProducer Producer { get; } = new()
     {
         Generation = Version(typeof(ScreenplayDefinitionGenerator).Assembly),
         Screenplay = Version(typeof(ApplicationSyntax).Assembly)
@@ -30,39 +30,71 @@ static class GenerationReportProjector
         var adapterRun = run.Definition.AdapterRun!;
         var derivation = adapterRun.Derivation!;
         var refusals = ImmutableArray.CreateBuilder<GenerationDiagnostic>();
-        var (meaning, ids, omissions, hasInvalidIdentifier) = run.IsVerified
+        var projection = run.IsVerified
             ? GenerationReportMeaningProjector.Project(run.Definition.Application)
-            : ([], new Dictionary<object, string>(), [], false);
-        var facts = Roster(adapterRun, derivation, new(run, ids), refusals);
+            : GenerationReportProjection.Unverified;
+        var facts = Roster(adapterRun, derivation, new(run, projection.Ids), refusals);
         var entries = Observations(run, adapterRun, derivation, facts);
-        ImmutableArray<GenerationReportObservation> observations = [.. entries.Select(entry => entry.Observation)];
-        RequireExplainedPartialLowering(adapterRun, derivation, observations, refusals);
-        if (hasInvalidIdentifier)
+        RequireExplainedPartialLowering(adapterRun, derivation, [.. entries.Select(entry => entry.Observation)], refusals);
+        var emission = Emit(
+            new()
+            {
+                Adapters = [.. adapterRun.Adapters.Select(Adapter)],
+                Facts = facts,
+                Rules = [.. derivation.Rules.Select(Rule)],
+                Fingerprints = Placeholders(run.IsVerified)
+            },
+            projection,
+            entries,
+            run.Definition.Source,
+            GenerationReportFormat.Generated,
+            refusals);
+        return new()
+        {
+            Definition = run.Definition,
+            Report = emission.Report,
+            CanonicalBytes = emission.CanonicalBytes,
+            ReportBytes = emission.ReportBytes,
+            Producer = Producer,
+            Refusals = emission.Refusals,
+            Presentation = emission.Presentation
+        };
+    }
+
+    /// <summary>
+    /// Validates a report, computes its fingerprints and writes it.
+    /// </summary>
+    /// <param name="draft">The adapters, facts, rules and fingerprint placeholders.</param>
+    /// <param name="projection">The projection of the document.</param>
+    /// <param name="entries">The observations with their display text.</param>
+    /// <param name="source">The exact document text, or empty when the format has no generated source.</param>
+    /// <param name="format">The format to write.</param>
+    /// <param name="refusals">The refusals found so far.</param>
+    /// <returns>The written report, or every refusal.</returns>
+    public static GenerationReportEmission Emit(
+        GenerationReport draft,
+        GenerationReportProjection projection,
+        ImmutableArray<(GenerationReportObservation Observation, string Message)> entries,
+        string source,
+        GenerationReportFormat format,
+        ImmutableArray<GenerationDiagnostic>.Builder refusals)
+    {
+        if (projection.HasInvalidIdentifier)
         {
             refusals.Add(GenerationReportValidator.Refusal(GenerationDiagnosticCodes.UnsafeReportValue, "meaning.id"));
         }
 
-        var report = new GenerationReport
+        var report = draft with
         {
-            Adapters = [.. adapterRun.Adapters.Select(Adapter)],
-            Facts = facts,
-            Meaning = meaning,
-            Omissions = omissions,
-            Rules = [.. derivation.Rules.Select(Rule)],
-            Observations = observations,
-            Fingerprints = new()
-            {
-                GeneratedSource = Placeholder(SourceAlgorithm),
-                Realization = Placeholder(RealizationAlgorithm, RealizationVersion),
-                Semantic = run.IsVerified ? Placeholder(SemanticAlgorithm) : null
-            }
+            Meaning = projection.Entries,
+            Omissions = projection.Omissions,
+            Observations = [.. entries.Select(entry => entry.Observation)]
         };
         report = report with { Projects = [.. Projects(report)] };
-        refusals.AddRange(GenerationReportValidator.Validate(report));
-        var result = new GenerationReportResult { Definition = run.Definition, Producer = _producer };
+        refusals.AddRange(GenerationReportValidator.Validate(report, format));
         if (refusals.Count > 0)
         {
-            return result with { Refusals = AdapterRunCanonicalizer.Diagnostics(refusals) };
+            return new(AdapterRunCanonicalizer.Diagnostics(refusals));
         }
 
         report = GenerationReportDocumentMapping.Canonicalize(report);
@@ -71,15 +103,15 @@ static class GenerationReportProjector
         {
             Fingerprints = new()
             {
-                GeneratedSource = Fingerprint(SourceAlgorithm, Encoding.UTF8.GetBytes(run.Definition.Source)),
+                GeneratedSource = Fingerprint(SourceAlgorithm, Encoding.UTF8.GetBytes(source)),
                 Realization = Fingerprint(RealizationAlgorithm, realization, RealizationVersion),
-                Semantic = run.IsVerified
-                    ? Fingerprint(SemanticAlgorithm, GenerationReportCanonicalJson.Encode(GenerationReportDocumentMapping.Meaning(report), SemanticPrefix))
-                    : null
+                Semantic = report.Fingerprints.Semantic is null
+                    ? null
+                    : Fingerprint(SemanticAlgorithm, GenerationReportCanonicalJson.Encode(GenerationReportDocumentMapping.Meaning(report), SemanticPrefix))
             }
         };
-        var bytes = GenerationReportWriter.Write(report);
-        return result with
+        var bytes = GenerationReportWriter.Write(report, format);
+        return new([])
         {
             Report = report,
             CanonicalBytes = bytes,
@@ -93,6 +125,92 @@ static class GenerationReportProjector
             ]
         };
     }
+
+    /// <summary>
+    /// Gets the observation of a diagnostic and its display text.
+    /// </summary>
+    /// <param name="diagnostic">The diagnostic.</param>
+    /// <param name="producer">The adapter or stage that reported it.</param>
+    /// <param name="purposes">The purposes of the reported facts, by fact id.</param>
+    /// <returns>The observation and the message.</returns>
+    public static (GenerationReportObservation Observation, string Message) Observe(
+        GenerationDiagnostic diagnostic,
+        GenerationReportProducerReference producer,
+        ILookup<string, GenerationReportPurpose> purposes) =>
+        (WithId(Observation(diagnostic, new(producer), Ids(diagnostic.Facts), purposes)), diagnostic.Message);
+
+    public static GenerationReportFingerprints Placeholders(bool isVerified) => new()
+    {
+        GeneratedSource = Placeholder(SourceAlgorithm),
+        Realization = Placeholder(RealizationAlgorithm, RealizationVersion),
+        Semantic = isVerified ? Placeholder(SemanticAlgorithm) : null
+    };
+
+    public static GenerationReportFact Fact(
+        GenerationFactRecord record,
+        GenerationReportProducerReference producer,
+        GenerationReportFactOrigin origin,
+        ImmutableArray<string> meaning,
+        ImmutableArray<GenerationDiagnostic>.Builder refusals)
+    {
+        var fact = record.Fact;
+        var family = GenerationReportFactFamilies.For(fact);
+        if (family is null)
+        {
+            refusals.Add(GenerationReportValidator.Refusal(GenerationDiagnosticCodes.UnclassifiedReportValue, "facts.family", fact.Id.Value));
+        }
+
+        if (meaning.Length > 1)
+        {
+            refusals.Add(GenerationReportValidator.Refusal(GenerationDiagnosticCodes.DuplicateReportIdentity, "facts.meaning", fact.Id.Value));
+        }
+
+        return new()
+        {
+            Id = fact.Id.Value,
+            Meaning = meaning.FirstOrDefault(),
+            Subject = fact.Subject.Value,
+            Family = family?.Family ?? "unknown",
+            Purpose = family?.Purpose ?? GenerationReportPurpose.Uncertain,
+            Disposition = GenerationReportFactFamilies.For(record.Disposition),
+            Origin = origin,
+            Producer = producer,
+            Evidence = Evidence(fact.Evidence),
+            Inputs = record.Lineage is { } lineage ? Ids(lineage.Inputs) : [],
+            LineageEvidence = record.Lineage is { } derived ? [.. derived.Evidence.Select(Evidence)] : [],
+            RealizationFiles = [.. RealizationFiles(fact)]
+        };
+    }
+
+    public static GenerationReportAdapter Adapter(AdapterRunRecord record) => new()
+    {
+        Id = record.Descriptor.Identity.Id,
+        Version = record.Descriptor.Identity.Version,
+        SourceLanguage = record.Descriptor.SourceLanguage,
+        Category = record.Descriptor.Category,
+        Considered = record.Considered,
+        Probed = record.Probed,
+        Executed = record.Executed,
+        Outcome = record.Disposition,
+        Disposition = record.Disposition switch
+        {
+            AdapterRunDisposition.Admitted or AdapterRunDisposition.NotApplicable => GenerationReportDisposition.ReportOnly,
+            AdapterRunDisposition.Blocked or AdapterRunDisposition.NotExecuted or AdapterRunDisposition.ExecutionFailed => GenerationReportDisposition.NotRepresented,
+            AdapterRunDisposition.ContributionRejected or AdapterRunDisposition.RosterRejected => GenerationReportDisposition.Rejected,
+            _ => GenerationReportDisposition.Unknown
+        },
+        ProbeEvidence =
+        [
+            .. record.Probe.Evidence.Select(probe => new GenerationReportProbeEvidence
+            {
+                ApiCapability = probe.ApiCapability?.Id,
+                Subject = probe.Subject?.Value,
+                Source = Source(probe.Source)
+            })
+        ]
+    };
+
+    public static GenerationReportIdentity Identity(AdapterIdentity identity) => new() { Id = identity.Id, Version = identity.Version };
 
     static ImmutableArray<GenerationReportFact> Roster(
         AdapterRunSnapshot run,
@@ -108,8 +226,8 @@ static class GenerationReportProjector
             .ToLookup(entry => entry.Value, entry => entry.Identity, StringComparer.Ordinal);
         return
         [
-            .. run.Facts.Select(record => Fact(record, DirectProducer(record.Fact, contributors[record.Fact.Id.Value], refusals), GenerationReportFactOrigin.Direct, links, refusals)),
-            .. derivation.Facts.Select(record => Fact(record, new() { Rule = Identity(record.Lineage!.Producer) }, GenerationReportFactOrigin.Derived, links, refusals))
+            .. run.Facts.Select(record => Fact(record, DirectProducer(record.Fact, contributors[record.Fact.Id.Value], refusals), GenerationReportFactOrigin.Direct, links.For(record), refusals)),
+            .. derivation.Facts.Select(record => Fact(record, new() { Rule = Identity(record.Lineage!.Producer) }, GenerationReportFactOrigin.Derived, links.For(record), refusals))
         ];
     }
 
@@ -144,43 +262,6 @@ static class GenerationReportProjector
         return new() { Adapter = Identity(matches.FirstOrDefault() ?? fact.Evidence.Adapter) };
     }
 
-    static GenerationReportFact Fact(
-        GenerationFactRecord record,
-        GenerationReportProducerReference producer,
-        GenerationReportFactOrigin origin,
-        GenerationReportMeaningLinks links,
-        ImmutableArray<GenerationDiagnostic>.Builder refusals)
-    {
-        var fact = record.Fact;
-        var family = GenerationReportFactFamilies.For(fact);
-        if (family is null)
-        {
-            refusals.Add(GenerationReportValidator.Refusal(GenerationDiagnosticCodes.UnclassifiedReportValue, "facts.family", fact.Id.Value));
-        }
-
-        var meaning = links.For(record);
-        if (meaning.Length > 1)
-        {
-            refusals.Add(GenerationReportValidator.Refusal(GenerationDiagnosticCodes.DuplicateReportIdentity, "facts.meaning", fact.Id.Value));
-        }
-
-        return new()
-        {
-            Id = fact.Id.Value,
-            Meaning = meaning.FirstOrDefault(),
-            Subject = fact.Subject.Value,
-            Family = family?.Family ?? "unknown",
-            Purpose = family?.Purpose ?? GenerationReportPurpose.Uncertain,
-            Disposition = GenerationReportFactFamilies.For(record.Disposition),
-            Origin = origin,
-            Producer = producer,
-            Evidence = Evidence(fact.Evidence),
-            Inputs = record.Lineage is { } lineage ? Ids(lineage.Inputs) : [],
-            LineageEvidence = record.Lineage is { } derived ? [.. derived.Evidence.Select(Evidence)] : [],
-            RealizationFiles = [.. RealizationFiles(fact)]
-        };
-    }
-
     static IEnumerable<string> RealizationFiles(GenerationFact fact) => fact switch
     {
         ArtifactFact { Definition.File: { } file } => [file],
@@ -188,34 +269,6 @@ static class GenerationReportProjector
         ConceptValidationRuleFact { Definition.ImplementationFile: { } file } => [file],
         ValidatorDeclarationFact declaration => declaration.Definition.Rules.Select(rule => rule.ImplementationFile).OfType<string>(),
         _ => []
-    };
-
-    static GenerationReportAdapter Adapter(AdapterRunRecord record) => new()
-    {
-        Id = record.Descriptor.Identity.Id,
-        Version = record.Descriptor.Identity.Version,
-        SourceLanguage = record.Descriptor.SourceLanguage,
-        Category = record.Descriptor.Category,
-        Considered = record.Considered,
-        Probed = record.Probed,
-        Executed = record.Executed,
-        Outcome = record.Disposition,
-        Disposition = record.Disposition switch
-        {
-            AdapterRunDisposition.Admitted or AdapterRunDisposition.NotApplicable => GenerationReportDisposition.ReportOnly,
-            AdapterRunDisposition.Blocked or AdapterRunDisposition.NotExecuted or AdapterRunDisposition.ExecutionFailed => GenerationReportDisposition.NotRepresented,
-            AdapterRunDisposition.ContributionRejected or AdapterRunDisposition.RosterRejected => GenerationReportDisposition.Rejected,
-            _ => GenerationReportDisposition.Unknown
-        },
-        ProbeEvidence =
-        [
-            .. record.Probe.Evidence.Select(probe => new GenerationReportProbeEvidence
-            {
-                ApiCapability = probe.ApiCapability?.Id,
-                Subject = probe.Subject?.Value,
-                Source = Source(probe.Source)
-            })
-        ]
     };
 
     static GenerationReportRule Rule(GenerationDerivationRuleRecord record) => new()
@@ -352,8 +405,6 @@ static class GenerationReportProjector
     };
 
     static ImmutableArray<string> Ids(IEnumerable<FactId> ids) => [.. ids.Select(id => id.Value)];
-
-    static GenerationReportIdentity Identity(AdapterIdentity identity) => new() { Id = identity.Id, Version = identity.Version };
 
     static GenerationReportIdentity Identity(GenerationDerivationRuleIdentity identity) => new() { Id = identity.Id, Version = identity.Version };
 

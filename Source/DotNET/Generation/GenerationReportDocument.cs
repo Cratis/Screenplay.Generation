@@ -48,20 +48,21 @@ static class GenerationReportDocumentMapping
             : null
     };
 
-    public static Value Report(GenerationReport report) => Object(
+    public static Value Report(GenerationReport report, GenerationReportFormat format) => Object(
         ("adapters", Array(report.Adapters, Adapter)),
         ("facts", Array(report.Facts, Fact)),
         ("fingerprints", Object(
-            ("generatedSource", Fingerprint(report.Fingerprints.GeneratedSource)),
+            ("generatedSource", format.HasGeneratedSource ? Fingerprint(report.Fingerprints.GeneratedSource) : null),
             ("realization", Fingerprint(report.Fingerprints.Realization)),
             ("semantic", report.Fingerprints.Semantic is { } semantic ? Fingerprint(semantic) : null))),
+        ("linkBasis", format.LinkBasis is { } basis ? StringLiteral(basis) : null),
         ("meaning", report.Fingerprints.Semantic is null ? null : Meaning(report)),
         ("observations", Array(report.Observations, observation => Observation(observation, true))),
         ("omissions", report.Fingerprints.Semantic is null ? null : Array(report.Omissions, Omission)),
         ("projects", Array(report.Projects, Project)),
         ("rules", Array(report.Rules, Rule)),
         ("schema", StringLiteral(report.Schema)),
-        ("schemaVersion", StringLiteral(report.SchemaVersion)));
+        ("schemaVersion", StringLiteral(format.SchemaVersion)));
 
     public static Value Meaning(GenerationReport report) => Array(report.Meaning, entry => Meaning(entry, true));
 
@@ -153,6 +154,7 @@ static class GenerationReportDocumentMapping
         ("purpose", EnumValue(fact.Purpose)),
         ("disposition", EnumValue(fact.Disposition)),
         ("meaning", fact.Meaning is { } meaning ? StringLiteral(meaning) : null),
+        ("omission", fact.Omission is { } omission ? StringLiteral(omission) : null),
         ("producer", Producer(fact.Producer)),
         ("evidence", Evidence(fact.Evidence)),
         ("inputs", fact.Origin == GenerationReportFactOrigin.Derived ? Array(fact.Inputs, StringLiteral) : null),

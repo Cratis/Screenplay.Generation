@@ -2,7 +2,6 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.Collections.Immutable;
-using Cratis.Screenplay.Diagnostics;
 using Cratis.Screenplay.Printing;
 using Cratis.Screenplay.Syntax;
 
@@ -94,23 +93,12 @@ public sealed class ScreenplayDefinitionGenerator(
         var (graph, _) = DeriveAndResolve(effective, input.SelectMany(contribution => contribution.Diagnostics), options);
         var lowering = lowerer.Lower(graph, options.Domain);
         var source = printer.Print(lowering.Application);
-        var verification = compiler.Compile(source);
-        var verificationDiagnostics = VerificationDiagnostics(verification).ToList();
-        if (verification.Success && printer.Print(verification.Value!) != source)
-        {
-            verificationDiagnostics.Add(new GenerationDiagnostic
-            {
-                Code = GenerationDiagnosticCodes.UnstableRoundTrip,
-                Severity = GenerationDiagnosticSeverity.Error,
-                Outcome = GenerationDiagnosticOutcome.Unsupported,
-                Message = "The generated Screenplay document changed after compile and canonical reprint"
-            });
-        }
+        var verification = ScreenplayVerification.Verify(source, printer, compiler);
 
         var diagnostics = CanonicalDiagnostics(
             graph.Diagnostics
                 .Concat(lowering.Diagnostics)
-                .Concat(verificationDiagnostics));
+                .Concat(verification.Diagnostics));
 
         return new()
         {
@@ -152,22 +140,11 @@ public sealed class ScreenplayDefinitionGenerator(
         var (graph, derivation) = DeriveAndResolve(effective, completed.SelectMany(contribution => contribution.Diagnostics), options);
         var lowering = lowerer.Lower(graph, options.Domain);
         var source = printer.Print(lowering.Application);
-        var verification = compiler.Compile(source);
-        var verificationDiagnostics = VerificationDiagnostics(verification).ToList();
-        if (verification.Success && printer.Print(verification.Value!) != source)
-        {
-            verificationDiagnostics.Add(new GenerationDiagnostic
-            {
-                Code = GenerationDiagnosticCodes.UnstableRoundTrip,
-                Severity = GenerationDiagnosticSeverity.Error,
-                Outcome = GenerationDiagnosticOutcome.Unsupported,
-                Message = "The generated Screenplay document changed after compile and canonical reprint"
-            });
-        }
+        var verification = ScreenplayVerification.Verify(source, printer, compiler);
 
         var pipelineDiagnostics = graph.Diagnostics
             .Concat(lowering.Diagnostics)
-            .Concat(verificationDiagnostics)
+            .Concat(verification.Diagnostics)
             .OrderBy(Canonical.Diagnostic, StringComparer.Ordinal)
             .ToArray();
         var inputRecords = facts
@@ -208,9 +185,9 @@ public sealed class ScreenplayDefinitionGenerator(
             snapshot.Diagnostics,
             [.. graph.Diagnostics],
             [.. lowering.Diagnostics],
-            [.. verificationDiagnostics],
+            verification.Diagnostics,
             dispositionDiagnostics,
-            !verificationDiagnostics.Exists(diagnostic => diagnostic.Severity == GenerationDiagnosticSeverity.Error),
+            verification.IsVerified,
             lowering.Coverage);
     }
 
@@ -296,54 +273,6 @@ public sealed class ScreenplayDefinitionGenerator(
 
     static ImmutableArray<GenerationDiagnostic> CanonicalDiagnostics(IEnumerable<GenerationDiagnostic> diagnostics) =>
         AdapterRunCanonicalizer.Diagnostics(diagnostics);
-
-    static IEnumerable<GenerationDiagnostic> VerificationDiagnostics(CompilationResult<ApplicationSyntax> result)
-    {
-        foreach (var warning in result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Warning))
-        {
-            yield return new GenerationDiagnostic
-            {
-                Code = warning.Code,
-                Severity = GenerationDiagnosticSeverity.Warning,
-                Message = warning.Message,
-                Source = new SourceRange
-                {
-                    Path = warning.Location.Path ?? string.Empty,
-                    StartLine = warning.Location.Line,
-                    StartColumn = warning.Location.Column,
-                    EndLine = warning.Location.Line,
-                    EndColumn = warning.Location.Column
-                }
-            };
-        }
-
-        if (result.Success)
-        {
-            yield break;
-        }
-
-        var errors = result.Diagnostics.Where(_ => _.Severity == DiagnosticSeverity.Error).ToArray();
-        var first = errors.FirstOrDefault();
-        yield return new GenerationDiagnostic
-        {
-            Code = GenerationDiagnosticCodes.DocumentDidNotCompile,
-            Severity = GenerationDiagnosticSeverity.Error,
-            Outcome = GenerationDiagnosticOutcome.Unsupported,
-            Message = first is null
-                ? "The generated Screenplay document did not compile"
-                : $"The generated Screenplay document did not compile: {first.Code} {first.Message}",
-            Source = first is null
-                ? null
-                : new SourceRange
-                {
-                    Path = first.Location.Path ?? string.Empty,
-                    StartLine = first.Location.Line,
-                    StartColumn = first.Location.Column,
-                    EndLine = first.Location.Line,
-                    EndColumn = first.Location.Column
-                }
-        };
-    }
 
     (ResolvedApplicationGraph Graph, GenerationDerivationSnapshot Derivation) DeriveAndResolve(
         EffectiveGenerationInputs effective,

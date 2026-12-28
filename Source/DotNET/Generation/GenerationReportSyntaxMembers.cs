@@ -24,7 +24,7 @@ internal sealed class GenerationReportSyntaxMembers<TNode>
     public GenerationReportSyntaxMembers<TNode> Excluded(params string[] names) => Add(GenerationReportSyntaxClassification.Excluded, names);
 
     public GenerationReportSyntaxMembers<TNode> ExcludedWrapper(string name, Func<TNode, SyntaxNode?> node) =>
-        Add(new(name, GenerationReportSyntaxClassification.Excluded) { Nodes = Nodes(item => [node(item)]) });
+        Add(new(name, GenerationReportSyntaxClassification.Excluded) { IsWrapper = true, Nodes = Nodes(item => [node(item)]) });
 
     public GenerationReportSyntaxMembers<TNode> Omitted(string name, Func<TNode, object?> value) =>
         Add(new(name, GenerationReportSyntaxClassification.Omitted) { IsPresent = node => IsStated(value((TNode)node)) });

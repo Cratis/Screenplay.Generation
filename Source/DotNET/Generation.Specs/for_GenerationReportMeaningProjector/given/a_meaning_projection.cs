@@ -15,7 +15,7 @@ public class a_meaning_projection : Specification
 
     private protected static Projection Project(ApplicationSyntax application)
     {
-        var (entries, _, omissions, _) = GenerationReportMeaningProjector.Project(application);
+        var (entries, _, omissions, _, _) = GenerationReportMeaningProjector.Project(application);
         return new(
             entries.ToDictionary(entry => entry.Id, entry => Render(entry.Definition), StringComparer.Ordinal),
             [.. entries.Select(entry => entry.SliceKind)],

@@ -174,6 +174,12 @@ public sealed record GenerationReportFact
 
     /// <summary>Gets the identity of the meaning entry representing the fact, or null when it links to none.</summary>
     public string? Meaning { get; init; }
+
+    /// <summary>
+    /// Gets the identity of the omission of the declaration representing the fact, or null when it links to none.
+    /// Only a report for a document another generator printed has it.
+    /// </summary>
+    public string? Omission { get; init; }
 }
 
 /// <summary>Describes the lineage of an observation associated with a derivation.</summary>

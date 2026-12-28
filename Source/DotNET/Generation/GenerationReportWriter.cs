@@ -15,13 +15,18 @@ public static class GenerationReportWriter
     public static ImmutableArray<byte> Write(GenerationReport report)
     {
         ArgumentNullException.ThrowIfNull(report);
-        var refusals = GenerationReportValidator.Validate(report);
+        return Write(report, GenerationReportFormat.Generated);
+    }
+
+    internal static ImmutableArray<byte> Write(GenerationReport report, GenerationReportFormat format)
+    {
+        var refusals = GenerationReportValidator.Validate(report, format);
         if (!refusals.IsEmpty)
         {
             throw new ArgumentException(string.Join("; ", refusals.Select(refusal => $"{refusal.Code}: {refusal.Message}")), nameof(report));
         }
 
-        var document = GenerationReportDocumentMapping.Report(GenerationReportDocumentMapping.Canonicalize(report));
+        var document = GenerationReportDocumentMapping.Report(GenerationReportDocumentMapping.Canonicalize(report), format);
         return [.. GenerationReportCanonicalJson.Encode(document)];
     }
 }

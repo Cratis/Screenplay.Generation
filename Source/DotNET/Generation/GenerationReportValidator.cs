@@ -5,13 +5,16 @@ using System.Collections.Immutable;
 
 namespace Cratis.Screenplay.Generation;
 
-sealed class GenerationReportValidator(GenerationReport report)
+sealed class GenerationReportValidator(GenerationReport report, GenerationReportFormat format)
 {
     readonly ImmutableArray<GenerationDiagnostic>.Builder _refusals = ImmutableArray.CreateBuilder<GenerationDiagnostic>();
     readonly ILookup<string, GenerationReportFact> _facts = report.Facts.ToLookup(fact => fact.Id, StringComparer.Ordinal);
     readonly HashSet<string> _meaning = report.Meaning.Select(entry => entry.Id).ToHashSet(StringComparer.Ordinal);
+    readonly HashSet<string> _omittedDeclarations = report.Omissions.Where(omission => omission.Part is null)
+        .Select(omission => omission.Id).ToHashSet(StringComparer.Ordinal);
 
-    public static ImmutableArray<GenerationDiagnostic> Validate(GenerationReport report) => new GenerationReportValidator(report).Validate();
+    public static ImmutableArray<GenerationDiagnostic> Validate(GenerationReport report, GenerationReportFormat format) =>
+        new GenerationReportValidator(report, format).Validate();
 
     public static GenerationDiagnostic Refusal(string code, string member, string? fact = null) => new()
     {
@@ -190,6 +193,18 @@ sealed class GenerationReportValidator(GenerationReport report)
             }
 
             Classified(fact.Disposition == GenerationReportDisposition.Represented, target.Child("meaning"));
+        }
+
+        if (fact.Omission is { } omission)
+        {
+            if (!_omittedDeclarations.Contains(omission))
+            {
+                Refuse(GenerationDiagnosticCodes.UnresolvedReportLink, target.Child("omission"));
+            }
+
+            Classified(
+                format.LinkBasis is not null && fact is { Meaning: null, Disposition: GenerationReportDisposition.Represented },
+                target.Child("omission"));
         }
     }
 

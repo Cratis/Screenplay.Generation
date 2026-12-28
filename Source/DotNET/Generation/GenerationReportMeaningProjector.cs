@@ -11,14 +11,23 @@ namespace Cratis.Screenplay.Generation;
 
 static class GenerationReportMeaningProjector
 {
-    public static (ImmutableArray<GenerationReportMeaning> Entries, IReadOnlyDictionary<object, string> Ids, ImmutableArray<GenerationReportOmission> Omissions, bool HasInvalidIdentifier) Project(ApplicationSyntax application)
+    public static GenerationReportProjection Project(ApplicationSyntax application, GenerationReportUnknownSyntax? unknown = null)
     {
         var declarations = application.Concepts.Select(concept => Declaration(concept, "concept", concept.Name, Concept(concept), []))
             .Concat((application.Types ?? []).Select(type => Declaration(type, "type", type.Name, Properties(type.Properties), [])))
             .Concat(application.Modules.SelectMany(module => module.Features.SelectMany(feature => Feature(feature, [module.Name]))))
             .ToArray();
         var (entries, ids) = Identify(declarations);
-        return (entries, ids, new GenerationReportOmissionProjector(ids).Project(application), declarations.Any(declaration => !declaration.HasValidIdentifier));
+        var (omissions, omitted) = new GenerationReportOmissionProjector(ids, unknown).Project(application);
+        return new(
+            entries,
+            ids,
+            omissions,
+            [
+                .. declarations.Select(declaration => new GenerationReportDeclaration(declaration.Meaning.Kind, declaration.Address, ids[declaration.Node], IsOmitted: false)),
+                .. omitted
+            ],
+            declarations.Any(declaration => !declaration.HasValidIdentifier));
     }
 
     // Syntax records have value equality, so declarations are told apart by reference.
@@ -72,6 +81,7 @@ static class GenerationReportMeaningProjector
     static ProjectedDeclaration Declaration(object node, string kind, string name, GenerationReportObjectValue definition, string[] scope, string? sliceKind = null) =>
         new(
             node,
+            [.. scope, name],
             new()
             {
                 Id = $"{kind}:{string.Join('.', scope.Append(name))}",
@@ -196,5 +206,5 @@ static class GenerationReportMeaningProjector
 
     static GenerationReportBooleanValue? Flag(bool set) => set ? new() { Value = true } : null;
 
-    readonly record struct ProjectedDeclaration(object Node, GenerationReportMeaning Meaning, bool HasValidIdentifier);
+    readonly record struct ProjectedDeclaration(object Node, ImmutableArray<string> Address, GenerationReportMeaning Meaning, bool HasValidIdentifier);
 }

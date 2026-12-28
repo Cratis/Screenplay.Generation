@@ -29,6 +29,11 @@ internal sealed record GenerationReportSyntaxMember(string Name, GenerationRepor
     public Func<SyntaxNode, IEnumerable<SyntaxNode>> Nodes { get; init; } = _ => [];
 
     /// <summary>
+    /// Gets whether the member is an excluded wrapper whose own members are still classified.
+    /// </summary>
+    public bool IsWrapper { get; init; }
+
+    /// <summary>
     /// Gets the kind of the declarations an omitted member holds, or null when the member is a part of its owner.
     /// </summary>
     public string? DeclarationKind { get; init; }
